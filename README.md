@@ -13,7 +13,7 @@ Niri などの Wayland コンポジタの上に、キー 1 回で開閉できる
 | Layer 2〜3 | QML 部品。`OverlayShell`, `DesktopCard`, `ManagedApp` | `src/app/qml` |
 | Layer 4〜5 | ユーザーの `shell.qml` | `~/.config/qml-overlay-compositor/shell.qml` |
 
-`src/core` は Wayland に依存しない純粋なロジック（`layout.json` の読み書き、出力の同定、IPC プロトコル、リサイズ間引き、text-input-v3 の状態遷移、クリップボードのループ防止）で、単体テストはここを対象にしています。
+`src/core` は Wayland に依存しない純粋なロジック（`layout.json` の読み書き、出力の同定、カードのドラッグ先と回収先の計算、IPC プロトコル、リサイズ間引き、text-input-v3 の状態遷移、クリップボードのループ防止）で、単体テストはここを対象にしています。
 
 ### Layer 1 の動作
 
@@ -41,11 +41,12 @@ nix develop          # cmake -B build -G Ninja && cmake --build build && ctest -
 qml-overlay-compositor                 # 隠れた状態で起動
 qml-overlay-compositor --show          # 表示した状態で起動
 qml-overlay-compositor --config ./my-shell.qml
-qml-overlay-ctl toggle                 # show | hide | status | reset-layout
+qml-overlay-ctl toggle                 # show | hide | status | reset-layout | reclaim
 ```
 
 設定ファイルは `--config` の指定、`$XDG_CONFIG_HOME/qml-overlay-compositor/shell.qml`、同梱の `examples/basic/shell.qml` の順に探します。
 `qml-overlay-ctl` は表示状態（`visible` または `hidden`）を 1 行で返し、エラー時は終了コード 1 を返します。
+`reclaim` は、未接続の出力に置かれて見えなくなっているカードを、プライマリ（なければ先頭）の出力に移し、画面内に収まる位置へ直して `layout.json` に書き込みます。画面より大きいカードは画面の大きさに縮めます。
 
 ### Niri の設定例
 
@@ -84,7 +85,7 @@ OverlayShell {
 }
 ```
 
-`DesktopCard` は任意の QML を中に置けるカード枠です。タイトルバーのドラッグで移動、縁のドラッグでリサイズ、クリックで最前面に来ます。
+`DesktopCard` は任意の QML を中に置けるカード枠です。タイトルバーのドラッグで移動、縁のドラッグでリサイズ、クリックで最前面に来ます。ドラッグ中にポインタが隣の画面に入ると、カードはその画面へ移ります。
 `ManagedApp` は `command` を内側の `WAYLAND_DISPLAY` で起動し、その子孫プロセスが開いた最初のウィンドウをカードに入れます。リサイズ中の configure は既定で 50 ms に 1 回に間引きます（`configureInterval`）。
 どの `ManagedApp` にも属さないウィンドウ（ダイアログや、内側のターミナルから起動したアプリ）は、`OverlayShell.unmanagedCard` のカードで表示されます。
 
@@ -115,8 +116,7 @@ OverlayShell {
 
 - 日本語入力の中継は単体テストで状態遷移と変換を確かめていますが、実機の fcitx5 との組み合わせはまだ確認していません。text-input-v3 を使わないクライアント（X11 アプリ、古い Electron）では IME は中継されません。
 - Wayland では外側のクリップボードの変更はフォーカスのあるクライアントにしか通知されません。オーバーレイを閉じている間に外でコピーした内容は、オーバーレイを開いてフォーカスを得た時点で内側に写る想定ですが、実機では未確認です。
-- カードを別の画面へドラッグで移すことはできません。画面は `output` で指定します。
-- クライアントからの移動要求（独自タイトルバーのドラッグ）はカードごと動かしますが、クライアントからのリサイズ要求には従いません。
+- クライアントからの移動要求（独自タイトルバーのドラッグ）はカードごと動かしますが、元の画面の外へは出ません。クライアントからのリサイズ要求には従いません。
 - 単一インスタンスのアプリ（Thunderbird、Discord など）は、外側ですでに起動していると内側では開かず、外側のインスタンスに処理を渡します。
 - `ManagedApp` は X11 へ逃げないよう `GDK_BACKEND=wayland` などを設定しますが、`DISPLAY` は残すので、X11 専用アプリは外側に表示されます。
 - Nix でビルドした本体は Qt の環境変数（`QT_PLUGIN_PATH` など）を設定したラッパーから起動されるため、内側で起動する Qt アプリにもその値が引き継がれます。

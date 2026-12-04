@@ -30,13 +30,15 @@ Item {
     readonly property alias body: body
     // Unclipped layer above the card, for things that may extend past its edges.
     readonly property alias popupLayer: popupLayer
-    readonly property bool interacting: moveHandler.active || resizeActive
+    readonly property bool interacting: movePointer.active || resizeActive
 
     // Set by OverlayShell.
     property QtObject shell
     property var placedScreen: null
 
     property bool resizeActive: false
+    // Pressed point in card coordinates while the title bar is dragged.
+    property point grabOffset
     property var initialPlacement
 
     signal resizeStarted()
@@ -80,6 +82,18 @@ Item {
         });
     }
 
+    function dragTo(global) {
+        const step = Overlay.dragCard(placedScreen, global, grabOffset, Qt.size(width, height), titleBarHeight);
+        if (!step.screen)
+            return;
+        if (step.screen !== placedScreen) {
+            output = Overlay.outputIdentity(step.screen);
+            shell.placeCard(card);
+        }
+        x = step.x;
+        y = step.y;
+    }
+
     function resizeFrom(edges, start, dx, dy) {
         let nx = start.x, ny = start.y, nw = start.width, nh = start.height;
         if (edges & Qt.LeftEdge) {
@@ -102,6 +116,15 @@ Item {
     }
 
     onZChanged: save()
+
+    PointerTracker {
+        id: movePointer
+        onMoved: global => card.dragTo(global)
+        onReleased: global => {
+            card.dragTo(global);
+            card.save();
+        }
+    }
 
     // Rendering the frame into a layer and masking it is what rounds the corners of a live
     // client surface; Item.clip only clips to rectangles.
@@ -148,15 +171,16 @@ Item {
                 TapHandler { onTapped: card.closeRequested() }
             }
 
+            // Only detects the start of a move; movePointer follows it from there, including
+            // onto other outputs.
             DragHandler {
-                id: moveHandler
-                target: card
-                // Keep part of the title bar on screen so the card can always be grabbed again.
-                xAxis.minimum: card.parent ? 60 - card.width : -Infinity
-                xAxis.maximum: card.parent ? card.parent.width - 60 : Infinity
-                yAxis.minimum: 0
-                yAxis.maximum: card.parent ? card.parent.height - card.titleBarHeight : Infinity
-                onActiveChanged: if (!active) card.save()
+                target: null
+                onActiveChanged: {
+                    if (active && card.placedScreen) {
+                        card.grabOffset = card.mapFromItem(null, centroid.scenePressPosition);
+                        movePointer.start();
+                    }
+                }
             }
         }
 

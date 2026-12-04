@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "overlayruntime.h"
 
+#include "cardgeometry.h"
 #include "controlserver.h"
 
 #include <LayerShellQt/Window>
@@ -24,6 +25,14 @@ qoc::OutputIdentity identityOf(const QScreen *screen)
 qoc::OutputIdentity identityFromVariant(const QVariant &value)
 {
     return qoc::OutputIdentity::fromJson(QJsonValue::fromVariant(value));
+}
+
+QScreen *reclaimTarget()
+{
+    if (QScreen *primary = QGuiApplication::primaryScreen())
+        return primary;
+    const QList<QScreen *> screens = QGuiApplication::screens();
+    return screens.isEmpty() ? nullptr : screens.first();
 }
 } // namespace
 
@@ -124,6 +133,8 @@ QString OverlayRuntime::handleCommand(qoc::ControlCommand command)
     case qoc::ControlCommand::ResetLayout:
         resetLayout();
         break;
+    case qoc::ControlCommand::Reclaim:
+        return reclaim();
     }
     return qoc::visibilityReply(m_visible);
 }
@@ -167,6 +178,8 @@ void OverlayRuntime::configureOverlayWindow(QWindow *window, QScreen *screen)
     if (!window || !screen)
         return;
     window->setScreen(screen);
+    m_overlayScreens.insert(window, screen);
+    connect(window, &QObject::destroyed, this, [this, window] { m_overlayScreens.remove(window); });
     if (!QGuiApplication::platformName().startsWith(QLatin1StringView("wayland")))
         return;
     auto *layer = LayerShellQt::Window::get(window);
@@ -235,6 +248,56 @@ void OverlayRuntime::resetLayout()
     if (m_persistLayout)
         saveNow();
     emit resetLayoutRequested();
+}
+
+QVariantMap OverlayRuntime::dragCard(QScreen *current, QPointF global, QPointF grabOffset, QSizeF card,
+                                     int titleBarHeight) const
+{
+    const QList<QScreen *> screens = QGuiApplication::screens();
+    QList<QRect> geometries;
+    for (const QScreen *s : screens)
+        geometries << s->geometry();
+    const qoc::CardDragStep step = qoc::dragCard(geometries, screens.indexOf(current), global.toPoint(),
+                                                 grabOffset.toPoint(), card.toSize(), titleBarHeight);
+    return {
+        {QStringLiteral("screen"), QVariant::fromValue(screens.value(step.output))},
+        {QStringLiteral("x"), step.topLeft.x()},
+        {QStringLiteral("y"), step.topLeft.y()},
+    };
+}
+
+QVariant OverlayRuntime::reclaimPlacement(const QVariant &output, int x, int y, int w, int h) const
+{
+    QScreen *target = reclaimTarget();
+    if (!target)
+        return {};
+    QList<qoc::OutputIdentity> connected;
+    for (const QScreen *s : QGuiApplication::screens())
+        connected << identityOf(s);
+    const qoc::CardPlacement current{.output = identityFromVariant(output), .x = x, .y = y, .w = w, .h = h};
+    const auto moved = qoc::reclaimPlacement(current, connected, identityOf(target), target->size());
+    if (!moved)
+        return {};
+    return QVariantMap{
+        {QStringLiteral("output"), moved->output.toJson().toObject().toVariantMap()},
+        {QStringLiteral("x"), moved->x},
+        {QStringLiteral("y"), moved->y},
+        {QStringLiteral("w"), moved->w},
+        {QStringLiteral("h"), moved->h},
+    };
+}
+
+QString OverlayRuntime::reclaim()
+{
+    if (!reclaimTarget())
+        return qoc::errorReply(QStringLiteral("no output connected"));
+    emit reclaimRequested();
+    // Write the moved cards before replying, so the caller can read layout.json right away.
+    if (m_saveTimer.isActive()) {
+        m_saveTimer.stop();
+        saveNow();
+    }
+    return qoc::visibilityReply(m_visible);
 }
 
 void OverlayRuntime::saveNow()

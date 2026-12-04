@@ -9,6 +9,7 @@ qt_add_executable(qml-overlay-compositor
     managedprocess.cpp managedprocess.h
     overlaycompositor.cpp overlaycompositor.h
     overlayruntime.cpp overlayruntime.h
+    pointertracker.cpp pointertracker.h
     textinputmanagerv3.cpp textinputmanagerv3.h
 )
 

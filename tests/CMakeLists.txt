@@ -9,6 +9,7 @@ function(qoc_add_test name)
 endfunction()
 
 qoc_add_test(tst_layoutfile)
+qoc_add_test(tst_cardgeometry)
 qoc_add_test(tst_outputidentity)
 qoc_add_test(tst_controlprotocol)
 qoc_add_test(tst_resizethrottle)
@@ -26,6 +27,14 @@ set_tests_properties(integration_managedapp PROPERTIES
     TIMEOUT 30
     ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software;QT_FORCE_STDERR_LOGGING=1;XDG_RUNTIME_DIR=${CMAKE_CURRENT_BINARY_DIR}/runtime;XDG_STATE_HOME=${CMAKE_CURRENT_BINARY_DIR}/state;QOC_TEST_CLIENT=$<TARGET_FILE:qoc_test_client>"
     FIXTURES_REQUIRED runtime_dir)
+add_test(NAME integration_crossoutput
+    COMMAND qml-overlay-compositor --show --socket-name qoc-crossoutput
+            --config ${CMAKE_CURRENT_SOURCE_DIR}/integration/crossoutput.qml)
+set_tests_properties(integration_crossoutput PROPERTIES
+    TIMEOUT 30
+    PASS_REGULAR_EXPRESSION "qml: PASS"
+    ENVIRONMENT "QT_QPA_PLATFORM=offscreen:configfile=${CMAKE_CURRENT_SOURCE_DIR}/integration/twoscreens.json;QT_QUICK_BACKEND=software;QT_FORCE_STDERR_LOGGING=1;XDG_RUNTIME_DIR=${CMAKE_CURRENT_BINARY_DIR}/runtime-crossoutput;XDG_STATE_HOME=${CMAKE_CURRENT_BINARY_DIR}/state-crossoutput"
+    FIXTURES_REQUIRED runtime_dir)
 add_test(NAME integration_runtime_dir
-    COMMAND sh -c "mkdir -p '${CMAKE_CURRENT_BINARY_DIR}/runtime' && chmod 700 '${CMAKE_CURRENT_BINARY_DIR}/runtime'")
+    COMMAND sh -c "mkdir -p '${CMAKE_CURRENT_BINARY_DIR}/runtime' '${CMAKE_CURRENT_BINARY_DIR}/runtime-crossoutput' && chmod 700 '${CMAKE_CURRENT_BINARY_DIR}/runtime' '${CMAKE_CURRENT_BINARY_DIR}/runtime-crossoutput'")
 set_tests_properties(integration_runtime_dir PROPERTIES FIXTURES_SETUP runtime_dir)

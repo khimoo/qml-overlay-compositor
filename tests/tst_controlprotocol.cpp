@@ -17,13 +17,14 @@ private slots:
             QVERIFY2(command, qPrintable(name));
             QCOMPARE(controlCommandName(*command), name);
         }
-        QCOMPARE(controlCommandNames(), (QStringList{"toggle", "show", "hide", "status", "reset-layout"}));
+        QCOMPARE(controlCommandNames(), (QStringList{"toggle", "show", "hide", "status", "reset-layout", "reclaim"}));
     }
 
     void lineEndingsAndSpacesAreIgnored()
     {
         QCOMPARE(parseControlCommand(u"toggle\n"), ControlCommand::Toggle);
         QCOMPARE(parseControlCommand(u"  reset-layout\r\n"), ControlCommand::ResetLayout);
+        QCOMPARE(parseControlCommand(u"reclaim\n"), ControlCommand::Reclaim);
     }
 
     void unknownOrPartialCommandsAreRejected()
@@ -32,6 +33,7 @@ private slots:
         QVERIFY(!parseControlCommand(u"Toggle"));
         QVERIFY(!parseControlCommand(u"tog"));
         QVERIFY(!parseControlCommand(u"show hide"));
+        QVERIFY(!parseControlCommand(u"reclaim all"));
     }
 
     void socketLivesUnderXdgRuntimeDir()

@@ -5,6 +5,7 @@
 #include "layoutfile.h"
 
 #include <QAbstractListModel>
+#include <QPointer>
 #include <QQmlEngine>
 #include <QScreen>
 #include <QTimer>
@@ -76,6 +77,8 @@ public:
 
     // Turns a window into a full-screen layer-shell overlay on `screen`. Call before it is shown.
     Q_INVOKABLE void configureOverlayWindow(QWindow *window, QScreen *screen);
+    // The screen `window` was configured for, or null for other windows.
+    QScreen *overlayScreen(const QWindow *window) const { return m_overlayScreens.value(window); }
 
     Q_INVOKABLE QVariantMap outputIdentity(QScreen *screen) const;
     // `output` is a port name string, an identity map, or empty for the primary screen.
@@ -86,14 +89,24 @@ public:
     Q_INVOKABLE QVariant placement(const QString &cardId) const;
     Q_INVOKABLE void storePlacement(const QString &cardId, const QVariantMap &placement);
 
+    // {screen, x, y} for a card dragged on `current` with the pointer at `global`; see qoc::dragCard.
+    Q_INVOKABLE QVariantMap dragCard(QScreen *current, QPointF global, QPointF grabOffset, QSizeF card,
+                                     int titleBarHeight) const;
+    // {output, x, y, w, h} that moves a card on a disconnected output onto the reclaim target,
+    // or undefined when the card is on a connected output.
+    Q_INVOKABLE QVariant reclaimPlacement(const QVariant &output, int x, int y, int w, int h) const;
+
 signals:
     void visibleChanged();
     void persistLayoutChanged();
     void resetLayoutRequested();
+    // Handled synchronously by OverlayShell, which moves its cards with reclaimPlacement().
+    void reclaimRequested();
 
 private:
     QString handleCommand(qoc::ControlCommand command);
     void resetLayout();
+    QString reclaim();
     void saveNow();
 
     RuntimeOptions m_options;
@@ -102,5 +115,7 @@ private:
     qoc::Layout m_layout;
     QTimer m_saveTimer;
     ScreenModel m_screens;
+    // QWindow::screen() is not used: Qt reassigns it from the window geometry on some platforms.
+    QHash<const QWindow *, QPointer<QScreen>> m_overlayScreens;
     ControlServer *m_control = nullptr;
 };

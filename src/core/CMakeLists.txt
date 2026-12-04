@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Policy and file-format code with no Wayland dependency, so the tests run headless.
 add_library(qoc_core STATIC
+    cardgeometry.cpp
     clipboardsync.cpp
     controlprotocol.cpp
     layoutfile.cpp

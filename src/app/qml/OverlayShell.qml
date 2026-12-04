@@ -122,6 +122,20 @@ OverlayCompositor {
                 card.resetToInitial();
             shell.placeCards();
         }
+        function onReclaimRequested() {
+            for (const card of shell.cards) {
+                const p = Overlay.reclaimPlacement(card.output, card.x, card.y, card.width, card.height);
+                if (p === undefined)
+                    continue;
+                card.output = p.output;
+                card.x = p.x;
+                card.y = p.y;
+                card.width = p.w;
+                card.height = p.h;
+                shell.placeCard(card);
+                card.save();
+            }
+        }
     }
 
     XdgShell {

@@ -9,7 +9,7 @@ namespace qoc {
 
 // One request per connection: the client writes the command name and a newline,
 // the server answers with one line and closes.
-enum class ControlCommand { Toggle, Show, Hide, Status, ResetLayout };
+enum class ControlCommand { Toggle, Show, Hide, Status, ResetLayout, Reclaim };
 
 std::optional<ControlCommand> parseControlCommand(QStringView line);
 QString controlCommandName(ControlCommand command);

@@ -8,12 +8,13 @@
 namespace qoc {
 
 namespace {
-constexpr std::array<std::pair<ControlCommand, QLatin1StringView>, 5> kNames{{
+constexpr std::array<std::pair<ControlCommand, QLatin1StringView>, 6> kNames{{
     {ControlCommand::Toggle, QLatin1StringView("toggle")},
     {ControlCommand::Show, QLatin1StringView("show")},
     {ControlCommand::Hide, QLatin1StringView("hide")},
     {ControlCommand::Status, QLatin1StringView("status")},
     {ControlCommand::ResetLayout, QLatin1StringView("reset-layout")},
+    {ControlCommand::Reclaim, QLatin1StringView("reclaim")},
 }};
 } // namespace
 
