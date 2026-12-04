@@ -3,12 +3,12 @@
 
 namespace qoc {
 
-bool shouldDismissForKey(int key, Qt::KeyboardModifiers modifiers, bool autoRepeat, EscapeFocus focus)
+bool shouldDismissForKey(QKeyCombination key, bool autoRepeat, bool focusInCard,
+                         std::optional<QKeyCombination> emergencyShortcut)
 {
-    if (key != Qt::Key_Escape || autoRepeat)
+    if (autoRepeat)
         return false;
-    // The emergency chord does not depend on focus or the current pointer operation.
-    return modifiers == Qt::MetaModifier || (modifiers == Qt::NoModifier && focus == EscapeFocus::Other);
+    return emergencyShortcut == key || (!focusInCard && key == QKeyCombination(Qt::Key_Escape));
 }
 
 void BackgroundClick::press(QPointF position, bool onBackground, bool cardInteracting)

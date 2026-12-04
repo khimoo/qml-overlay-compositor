@@ -14,8 +14,13 @@ OverlayShell {
         x: 100; y: 100; width: 300; height: 200
         TextInput { id: input; width: 100; height: 25 }
         TextEdit { id: edit; y: 35; width: 100; height: 50 }
-        Item { id: nonText; width: 10; height: 10 }
-        Shortcut { sequence: "Meta+Escape"; onActivated: ++suite.shortcutHits }
+        Item {
+            id: nonText
+            width: 10; height: 10
+            Keys.onEscapePressed: ++suite.cardEscapeHits
+        }
+        Shortcut { sequence: "Meta+Escape"; onActivated: ++suite.metaShortcutHits }
+        Shortcut { sequence: suite.emergencyChord; onActivated: ++suite.emergencyShortcutHits }
     }
 
     ManagedApp {
@@ -32,18 +37,33 @@ OverlayShell {
         when: card.parent !== null && embedded.xdgSurface !== null && shell.canvasFor(Overlay.resolveScreen("BELOW-1")) !== null
 
         property int finished: 0
-        property int shortcutHits: 0
+        readonly property string emergencyChord: "Ctrl+Shift+F12"
+        property int metaShortcutHits: 0
+        property int emergencyShortcutHits: 0
+        property int cardEscapeHits: 0
         property Item primary: card.parent
         property Item secondary: shell.canvasFor(Overlay.resolveScreen("BELOW-1"))
 
+        function initTestCase() {
+            compare(Overlay.emergencyShortcut, "");
+        }
+
         function init() {
+            showOverlay();
+        }
+
+        function cleanup() {
+            Overlay.emergencyShortcut = "";
+        }
+
+        function showOverlay() {
             Overlay.visible = true;
             tryCompare(primary.Window.window, "visible", true);
             tryCompare(secondary.Window.window, "visible", true);
         }
 
         function cleanupTestCase() {
-            if (finished === 7) {
+            if (finished === 9) {
                 console.log("PASS");
                 Qt.exit(0);
             } else {
@@ -69,7 +89,7 @@ OverlayShell {
             compare(Overlay.visible, true);
             mouseRelease(primary, 50, 50);
             verifyHidden();
-            init();
+            showOverlay();
             mouseClick(secondary, 50, 50);
             verifyHidden();
             ++finished;
@@ -127,15 +147,16 @@ OverlayShell {
 
         function test_emergencyDuringCardInteraction(data) {
             const width = card.width;
+            Overlay.emergencyShortcut = emergencyChord;
             focusItem(nonText);
             mousePress(primary, data.x, data.y);
             mouseMove(primary, data.x + 30, data.y + 20);
             verify(card.interacting);
             compare(card.resizeActive, data.resize);
-            keyClick(Qt.Key_Escape, Qt.MetaModifier);
+            keyClick(Qt.Key_F12, Qt.ControlModifier | Qt.ShiftModifier);
             verifyHidden();
             compare(card.interacting, false);
-            init();
+            showOverlay();
             mouseRelease(primary, data.x + 30, data.y + 20);
             compare(Overlay.visible, true);
             card.x = 100;
@@ -145,33 +166,67 @@ OverlayShell {
         }
 
         function test_embeddedSurfaceKeepsPlainEscape() {
+            Overlay.emergencyShortcut = emergencyChord;
             mouseClick(primary, 490, 165);
             const window = primary.Window.window;
             verify(window.activeFocusItem !== null);
             tryCompare(window.activeFocusItem, "shellSurface", embedded.xdgSurface);
             keyClick(Qt.Key_Escape);
             compare(Overlay.visible, true);
-            keyClick(Qt.Key_Escape, Qt.MetaModifier);
+            const hits = emergencyShortcutHits;
+            keyClick(Qt.Key_F12, Qt.ControlModifier | Qt.ShiftModifier);
             verifyHidden();
-            compare(shortcutHits, 0);
+            compare(emergencyShortcutHits, hits);
             ++finished;
         }
 
-        function test_textFocusKeepsPlainEscape() {
+        function test_cardFocusKeepsPlainEscape() {
+            Overlay.emergencyShortcut = emergencyChord;
+            const hits = emergencyShortcutHits;
             for (const editor of [input, edit]) {
                 focusItem(editor);
                 keyClick(Qt.Key_Escape);
                 compare(Overlay.visible, true);
-                keyClick(Qt.Key_Escape, Qt.MetaModifier);
+                keyClick(Qt.Key_F12, Qt.ControlModifier | Qt.ShiftModifier);
                 verifyHidden();
-                compare(shortcutHits, 0);
-                init();
+                compare(emergencyShortcutHits, hits);
+                showOverlay();
             }
             focusItem(nonText);
-            keyClick(Qt.Key_Escape, Qt.ControlModifier);
-            compare(Overlay.visible, true);
             keyClick(Qt.Key_Escape);
-            verifyHidden();
+            compare(Overlay.visible, true);
+            compare(cardEscapeHits, 1);
+            ++finished;
+        }
+
+        function test_plainEscapeOutsideCardsOnBothOutputs() {
+            for (const canvas of [primary, secondary]) {
+                focusItem(canvas);
+                keyClick(Qt.Key_Escape, Qt.ControlModifier);
+                compare(Overlay.visible, true);
+                keyClick(Qt.Key_Escape);
+                verifyHidden();
+                showOverlay();
+            }
+            ++finished;
+        }
+
+        function test_unconfiguredShortcutsAreNotReserved() {
+            const metaHits = metaShortcutHits;
+            focusItem(primary);
+            keyClick(Qt.Key_Escape, Qt.MetaModifier);
+            compare(Overlay.visible, true);
+            compare(metaShortcutHits, metaHits + 1);
+
+            for (const setting of ["", "NotAKey", emergencyChord + ", Ctrl+X"]) {
+                Overlay.emergencyShortcut = emergencyChord;
+                Overlay.emergencyShortcut = setting;
+                const hits = emergencyShortcutHits;
+                focusItem(nonText);
+                keyClick(Qt.Key_F12, Qt.ControlModifier | Qt.ShiftModifier);
+                compare(Overlay.visible, true);
+                compare(emergencyShortcutHits, hits + 1);
+            }
             ++finished;
         }
     }

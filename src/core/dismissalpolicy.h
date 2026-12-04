@@ -7,9 +7,8 @@
 
 namespace qoc {
 
-enum class EscapeFocus { Other, EmbeddedSurface, TextInput };
-
-bool shouldDismissForKey(int key, Qt::KeyboardModifiers modifiers, bool autoRepeat, EscapeFocus focus);
+bool shouldDismissForKey(QKeyCombination key, bool autoRepeat, bool focusInCard,
+                         std::optional<QKeyCombination> emergencyShortcut = std::nullopt);
 
 // Tracks a single primary-button gesture in one overlay window. The caller supplies
 // hit-test results and cancels on loss of the gesture or the start of a card interaction.

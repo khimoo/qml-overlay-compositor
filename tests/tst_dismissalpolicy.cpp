@@ -10,15 +10,29 @@ class TestDismissalPolicy : public QObject
     Q_OBJECT
 
 private slots:
-    void escapeRespectsFocusButMetaEscapeDoesNot()
+    void onlyPlainEscapeDismissesByDefault()
     {
-        for (const auto focus : {EscapeFocus::Other, EscapeFocus::EmbeddedSurface, EscapeFocus::TextInput}) {
-            QCOMPARE(shouldDismissForKey(Qt::Key_Escape, Qt::NoModifier, false, focus), focus == EscapeFocus::Other);
-            QVERIFY(shouldDismissForKey(Qt::Key_Escape, Qt::MetaModifier, false, focus));
-            QVERIFY(!shouldDismissForKey(Qt::Key_Escape, Qt::MetaModifier, true, focus));
-            QVERIFY(!shouldDismissForKey(Qt::Key_Escape, Qt::ControlModifier, false, focus));
-            QVERIFY(!shouldDismissForKey(Qt::Key_Escape, Qt::MetaModifier | Qt::ShiftModifier, false, focus));
-            QVERIFY(!shouldDismissForKey(Qt::Key_Return, Qt::MetaModifier, false, focus));
+        for (const bool focusInCard : {false, true}) {
+            QCOMPARE(shouldDismissForKey(Qt::Key_Escape, false, focusInCard), !focusInCard);
+            QVERIFY(!shouldDismissForKey(Qt::Key_Escape, true, focusInCard));
+            QVERIFY(!shouldDismissForKey(Qt::MetaModifier | Qt::Key_Escape, false, focusInCard));
+            QVERIFY(!shouldDismissForKey(Qt::ControlModifier | Qt::Key_Escape, false, focusInCard));
+            QVERIFY(!shouldDismissForKey(Qt::Key_Return, false, focusInCard));
+        }
+    }
+
+    void emergencyShortcutMatchesExactlyRegardlessOfFocus()
+    {
+        const auto modifiers = Qt::ControlModifier | Qt::ShiftModifier;
+        const auto shortcut = modifiers | Qt::Key_F12;
+        for (const bool focusInCard : {false, true}) {
+            QVERIFY(shouldDismissForKey(shortcut, false, focusInCard, shortcut));
+            QVERIFY(!shouldDismissForKey(shortcut, true, focusInCard, shortcut));
+            QVERIFY(!shouldDismissForKey(Qt::ControlModifier | Qt::Key_F12, false, focusInCard, shortcut));
+            QVERIFY(!shouldDismissForKey(modifiers | Qt::AltModifier | Qt::Key_F12, false, focusInCard, shortcut));
+            QVERIFY(!shouldDismissForKey(modifiers | Qt::Key_F11, false, focusInCard, shortcut));
+            QVERIFY(!shouldDismissForKey(Qt::MetaModifier | Qt::Key_Escape, false, focusInCard, shortcut));
+            QCOMPARE(shouldDismissForKey(Qt::Key_Escape, false, focusInCard, shortcut), !focusInCard);
         }
     }
 

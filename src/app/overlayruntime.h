@@ -50,6 +50,7 @@ class OverlayRuntime : public QObject
 
     Q_PROPERTY(bool visible READ isVisible WRITE setVisible NOTIFY visibleChanged)
     Q_PROPERTY(bool persistLayout READ persistLayout WRITE setPersistLayout NOTIFY persistLayoutChanged)
+    Q_PROPERTY(QString emergencyShortcut READ emergencyShortcut WRITE setEmergencyShortcut NOTIFY emergencyShortcutChanged)
     Q_PROPERTY(QString socketName READ socketName CONSTANT)
     Q_PROPERTY(QString outerWaylandDisplay READ outerWaylandDisplay CONSTANT)
     Q_PROPERTY(QUrl configUrl READ configUrl CONSTANT)
@@ -68,6 +69,9 @@ public:
     void setVisible(bool visible);
     bool persistLayout() const { return m_persistLayout; }
     void setPersistLayout(bool persist);
+    QString emergencyShortcut() const { return m_emergencyShortcut; }
+    void setEmergencyShortcut(const QString &shortcut);
+    std::optional<QKeyCombination> emergencyKey() const { return m_emergencyKey; }
     QString socketName() const { return m_options.socketName; }
     QString outerWaylandDisplay() const { return m_options.outerWaylandDisplay; }
     QUrl configUrl() const { return m_options.configUrl; }
@@ -103,6 +107,7 @@ public:
 signals:
     void visibleChanged();
     void persistLayoutChanged();
+    void emergencyShortcutChanged();
     void resetLayoutRequested();
     // Handled synchronously by OverlayShell, which moves its cards with reclaimPlacement().
     void reclaimRequested();
@@ -116,6 +121,8 @@ private:
     RuntimeOptions m_options;
     bool m_visible;
     bool m_persistLayout = true;
+    QString m_emergencyShortcut;
+    std::optional<QKeyCombination> m_emergencyKey;
     qoc::Layout m_layout;
     QTimer m_saveTimer;
     ScreenModel m_screens;

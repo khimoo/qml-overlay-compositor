@@ -8,6 +8,7 @@
 #include <QGuiApplication>
 #include <QJsonObject>
 #include <QJsonValue>
+#include <QKeySequence>
 #include <QLoggingCategory>
 #include <QWindow>
 
@@ -154,6 +155,24 @@ void OverlayRuntime::setPersistLayout(bool persist)
         return;
     m_persistLayout = persist;
     emit persistLayoutChanged();
+}
+
+void OverlayRuntime::setEmergencyShortcut(const QString &shortcut)
+{
+    const QString text = shortcut.trimmed();
+    if (m_emergencyShortcut == text)
+        return;
+
+    m_emergencyShortcut = text;
+    m_emergencyKey.reset();
+    if (!text.isEmpty()) {
+        const auto sequence = QKeySequence::fromString(text, QKeySequence::PortableText);
+        if (sequence.count() == 1 && sequence[0].key() != 0 && sequence[0].key() != Qt::Key_unknown)
+            m_emergencyKey = sequence[0];
+        else
+            qCWarning(lcRuntime) << "ignoring emergencyShortcut (expected a single key combination):" << text;
+    }
+    emit emergencyShortcutChanged();
 }
 
 QProcessEnvironment OverlayRuntime::childEnvironment() const

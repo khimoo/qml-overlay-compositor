@@ -8,21 +8,17 @@
 #include <QQuickItem>
 #include <QQuickWindow>
 #include <QStyleHints>
-#include <QWaylandQuickItem>
 #include <algorithm>
 
 namespace {
-qoc::EscapeFocus escapeFocus(const QQuickWindow &window)
+bool focusInCard(const QQuickWindow &window, const QQuickItem &canvas)
 {
-    auto result = qoc::EscapeFocus::Other;
-    for (auto *item = window.activeFocusItem(); item; item = item->parentItem()) {
-        // Includes ShellSurfaceItem and ImeSurfaceItem, whether or not a client uses IME.
-        if (qobject_cast<QWaylandQuickItem *>(item))
-            return qoc::EscapeFocus::EmbeddedSurface;
-        if (item->flags().testFlag(QQuickItem::ItemAcceptsInputMethod))
-            result = qoc::EscapeFocus::TextInput;
+    // Cards are the direct children of the canvas, including cards hosting client surfaces.
+    for (auto *item = window.activeFocusItem(); item && item != &canvas; item = item->parentItem()) {
+        if (item->parentItem() == &canvas)
+            return true;
     }
-    return result;
+    return false;
 }
 
 bool hitsCard(const QQuickItem &item, const QPointF &scenePosition)
@@ -136,11 +132,11 @@ bool OverlayDismissalFilter::eventFilter(QObject *watched, QEvent *event)
         if (!canvas)
             return false;
         const auto &key = *static_cast<QKeyEvent *>(event);
-        if (key.key() != Qt::Key_Escape
-            || !qoc::shouldDismissForKey(key.key(), key.modifiers(), key.isAutoRepeat(), escapeFocus(*window))) {
+        if (!qoc::shouldDismissForKey(key.keyCombination(), key.isAutoRepeat(), focusInCard(*window, *canvas),
+                                     m_runtime.emergencyKey())) {
             return false;
         }
-        // Reserve the chord before Qt's shortcut map can take it; only hide on KeyPress.
+        // Reserve dismissal keys before Qt's shortcut map can take them; only hide on KeyPress.
         dismiss = type == QEvent::KeyPress;
         break;
     }

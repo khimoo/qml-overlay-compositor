@@ -13,7 +13,7 @@ Niri などの Wayland コンポジタの上に、キー 1 回で開閉できる
 | Layer 2〜3 | QML 部品。`OverlayShell`, `DesktopCard`, `ManagedApp` | `src/app/qml` |
 | Layer 4〜5 | ユーザーの `shell.qml` | `~/.config/qml-overlay-compositor/shell.qml` |
 
-`src/core` は Wayland に依存しない純粋なロジック（`layout.json` の読み書き、出力の同定、カードのドラッグ先と回収先の計算、IPC プロトコル、リサイズ間引き、text-input-v3 の状態遷移、クリップボードのループ防止）で、単体テストはここを対象にしています。
+`src/core` は Wayland に依存しない純粋なロジック（`layout.json` の読み書き、出力の同定、カードのドラッグ先と回収先の計算、オーバーレイを閉じる判定、IPC プロトコル、リサイズ間引き、text-input-v3 の状態遷移、クリップボードのループ防止）で、単体テストはここを対象にしています。
 
 ### Layer 1 の動作
 
@@ -46,19 +46,25 @@ qml-overlay-ctl toggle                 # show | hide | status | reset-layout | r
 
 設定ファイルは `--config` の指定、`$XDG_CONFIG_HOME/qml-overlay-compositor/shell.qml`、同梱の `examples/basic/shell.qml` の順に探します。
 `qml-overlay-ctl` は表示状態（`visible` または `hidden`）を 1 行で返し、エラー時は終了コード 1 を返します。
-どの画面でもカードのない背景をクリックすると、全画面のオーバーレイを閉じます。`Esc` は、カード内の Wayland アプリや QML のテキスト入力欄にフォーカスがない場合に閉じます。`Super+Esc`（`Meta+Esc`）はフォーカス先に関係なく閉じます。この組み合わせを外側のコンポジタで別の操作に割り当てている場合は、その割り当てを外してください。
+Niri では `Mod` 単押しに `qml-overlay-ctl toggle` を割り当てると、オーバーレイを開閉できます。開いている間は、どの画面でもカードのない背景を左クリックするか、フォーカスがカードの外にある状態で `Esc` を押すと、全画面のオーバーレイを閉じます。フォーカスがカード内にあるときは `Esc` を奪いません。
 起動時、`QT_WAYLAND_HARDWARE_INTEGRATION` が未設定なら `linux-dmabuf-unstable-v1` を使います。環境変数を明示的に設定した場合はその値を使います。
 `reclaim` は、未接続の出力に置かれて見えなくなっているカードを、プライマリ（なければ先頭）の出力に移し、画面内に収まる位置へ直して `layout.json` に書き込みます。画面より大きいカードは画面の大きさに縮めます。
 
 ### Niri の設定例
 
+既存の `binds` に `Mod` の項目を追加してください。
+
 ```kdl
 spawn-at-startup "qml-overlay-compositor"
 
 binds {
-    Mod+Grave { spawn "qml-overlay-ctl" "toggle"; }
+    Mod {
+        release { spawn "qml-overlay-ctl" "toggle"; }
+    }
 }
 ```
+
+`release` を指定すると、ほかのキーを押さずに `Mod` を離したときだけ切り替わります。`Mod` 単押しに対応していないバージョンでは、代わりに `Mod+Grave` などを使ってください。オーバーレイは既定では `Super+Esc`（`Meta+Esc`）を使わないので、Niri 側の `Mod+Escape`（`toggle-keyboard-shortcuts-inhibit`）は変更不要です。
 
 ### shell.qml
 
@@ -68,6 +74,8 @@ import QmlOverlay
 
 OverlayShell {
     persistLayout: true
+    // 必要な場合だけ有効にする（既定は空）。
+    // Component.onCompleted: Overlay.emergencyShortcut = "Ctrl+Shift+F12"
 
     ManagedApp {
         cardId: "mail"
@@ -86,6 +94,8 @@ OverlayShell {
     }
 }
 ```
+
+`Overlay.emergencyShortcut` を設定すると、オーバーレイのウィンドウがキー入力を受け取っている間は、カード内にフォーカスがあってもそのキーで閉じられます。Qt の `PortableText` 形式で、同時に押す 1 組だけを指定します。空文字列で無効になります。Niri など外側のコンポジタに奪われない組み合わせを選んでください。
 
 `DesktopCard` は任意の QML を中に置けるカード枠です。タイトルバーのドラッグで移動、縁のドラッグでリサイズ、クリックで最前面に来ます。ドラッグ中にポインタが隣の画面に入ると、カードはその画面へ移ります。
 `ManagedApp` は `command` を内側の `WAYLAND_DISPLAY` で起動し、その子孫プロセスが開いた最初のウィンドウをカードに入れます。リサイズ中の configure は既定で 50 ms に 1 回に間引きます（`configureInterval`）。
