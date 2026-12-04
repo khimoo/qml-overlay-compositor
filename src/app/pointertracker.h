@@ -24,6 +24,7 @@ public:
 
     bool isActive() const { return m_active; }
     Q_INVOKABLE void start();
+    Q_INVOKABLE void stop();
 
 signals:
     void activeChanged();
@@ -34,7 +35,5 @@ protected:
     bool eventFilter(QObject *watched, QEvent *event) override;
 
 private:
-    void stop();
-
     bool m_active = false;
 };

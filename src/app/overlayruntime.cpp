@@ -76,6 +76,7 @@ OverlayRuntime::OverlayRuntime(RuntimeOptions options, QObject *parent)
     : QObject(parent)
     , m_options(std::move(options))
     , m_visible(m_options.startVisible)
+    , m_dismissalFilter(*this)
 {
     Q_ASSERT(!s_instance);
     s_instance = this;
@@ -173,11 +174,12 @@ QProcessEnvironment OverlayRuntime::childEnvironment() const
     return env;
 }
 
-void OverlayRuntime::configureOverlayWindow(QWindow *window, QScreen *screen)
+void OverlayRuntime::configureOverlayWindow(QQuickWindow *window, QScreen *screen, QQuickItem *canvas)
 {
     if (!window || !screen)
         return;
     window->setScreen(screen);
+    m_dismissalFilter.watchWindow(window, canvas);
     m_overlayScreens.insert(window, screen);
     connect(window, &QObject::destroyed, this, [this, window] { m_overlayScreens.remove(window); });
     if (!QGuiApplication::platformName().startsWith(QLatin1StringView("wayland")))
@@ -190,6 +192,11 @@ void OverlayRuntime::configureOverlayWindow(QWindow *window, QScreen *screen)
     layer->setKeyboardInteractivity(LayerShellQt::Window::KeyboardInteractivityOnDemand);
     layer->setScope(QStringLiteral("qml-overlay-compositor"));
     layer->setScreen(screen);
+}
+
+void OverlayRuntime::setCardInteracting(QQuickItem *card, bool active)
+{
+    m_dismissalFilter.setCardInteracting(card, active);
 }
 
 QVariantMap OverlayRuntime::outputIdentity(QScreen *screen) const

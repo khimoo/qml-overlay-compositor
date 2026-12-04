@@ -3,10 +3,13 @@
 
 #include "controlprotocol.h"
 #include "layoutfile.h"
+#include "overlaydismissalfilter.h"
 
 #include <QAbstractListModel>
 #include <QPointer>
 #include <QQmlEngine>
+#include <QQuickItem>
+#include <QQuickWindow>
 #include <QScreen>
 #include <QTimer>
 #include <QUrl>
@@ -76,7 +79,8 @@ public:
     Q_INVOKABLE void toggle() { setVisible(!m_visible); }
 
     // Turns a window into a full-screen layer-shell overlay on `screen`. Call before it is shown.
-    Q_INVOKABLE void configureOverlayWindow(QWindow *window, QScreen *screen);
+    Q_INVOKABLE void configureOverlayWindow(QQuickWindow *window, QScreen *screen, QQuickItem *canvas);
+    Q_INVOKABLE void setCardInteracting(QQuickItem *card, bool active);
     // The screen `window` was configured for, or null for other windows.
     QScreen *overlayScreen(const QWindow *window) const { return m_overlayScreens.value(window); }
 
@@ -117,5 +121,6 @@ private:
     ScreenModel m_screens;
     // QWindow::screen() is not used: Qt reassigns it from the window geometry on some platforms.
     QHash<const QWindow *, QPointer<QScreen>> m_overlayScreens;
+    OverlayDismissalFilter m_dismissalFilter;
     ControlServer *m_control = nullptr;
 };

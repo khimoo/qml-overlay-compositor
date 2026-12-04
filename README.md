@@ -46,6 +46,8 @@ qml-overlay-ctl toggle                 # show | hide | status | reset-layout | r
 
 設定ファイルは `--config` の指定、`$XDG_CONFIG_HOME/qml-overlay-compositor/shell.qml`、同梱の `examples/basic/shell.qml` の順に探します。
 `qml-overlay-ctl` は表示状態（`visible` または `hidden`）を 1 行で返し、エラー時は終了コード 1 を返します。
+どの画面でもカードのない背景をクリックすると、全画面のオーバーレイを閉じます。`Esc` は、カード内の Wayland アプリや QML のテキスト入力欄にフォーカスがない場合に閉じます。`Super+Esc`（`Meta+Esc`）はフォーカス先に関係なく閉じます。この組み合わせを外側のコンポジタで別の操作に割り当てている場合は、その割り当てを外してください。
+起動時、`QT_WAYLAND_HARDWARE_INTEGRATION` が未設定なら `linux-dmabuf-unstable-v1` を使います。環境変数を明示的に設定した場合はその値を使います。
 `reclaim` は、未接続の出力に置かれて見えなくなっているカードを、プライマリ（なければ先頭）の出力に移し、画面内に収まる位置へ直して `layout.json` に書き込みます。画面より大きいカードは画面の大きさに縮めます。
 
 ### Niri の設定例

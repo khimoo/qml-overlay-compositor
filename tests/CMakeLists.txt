@@ -12,6 +12,7 @@ qoc_add_test(tst_layoutfile)
 qoc_add_test(tst_cardgeometry)
 qoc_add_test(tst_outputidentity)
 qoc_add_test(tst_controlprotocol)
+qoc_add_test(tst_dismissalpolicy)
 qoc_add_test(tst_resizethrottle)
 qoc_add_test(tst_textinputv3)
 qoc_add_test(tst_clipboardsync)
@@ -21,11 +22,12 @@ qoc_add_test(tst_processtree)
 add_executable(qoc_test_client integration/client.cpp)
 target_link_libraries(qoc_test_client PRIVATE Qt6::Gui)
 add_test(NAME integration_managedapp
-    COMMAND qml-overlay-compositor --show --socket-name qoc-integration
+    COMMAND ${CMAKE_COMMAND} -E env --unset=QT_WAYLAND_HARDWARE_INTEGRATION
+            $<TARGET_FILE:qml-overlay-compositor> --show --socket-name qoc-integration
             --config ${CMAKE_CURRENT_SOURCE_DIR}/integration/managedapp.qml)
 set_tests_properties(integration_managedapp PROPERTIES
     TIMEOUT 30
-    ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software;QT_FORCE_STDERR_LOGGING=1;XDG_RUNTIME_DIR=${CMAKE_CURRENT_BINARY_DIR}/runtime;XDG_STATE_HOME=${CMAKE_CURRENT_BINARY_DIR}/state;QOC_TEST_CLIENT=$<TARGET_FILE:qoc_test_client>"
+    ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software;QT_FORCE_STDERR_LOGGING=1;XDG_RUNTIME_DIR=${CMAKE_CURRENT_BINARY_DIR}/runtime;XDG_STATE_HOME=${CMAKE_CURRENT_BINARY_DIR}/state;QOC_TEST_CLIENT=$<TARGET_FILE:qoc_test_client>;QOC_TEST_HARDWARE_INTEGRATION=linux-dmabuf-unstable-v1"
     FIXTURES_REQUIRED runtime_dir)
 add_test(NAME integration_crossoutput
     COMMAND qml-overlay-compositor --show --socket-name qoc-crossoutput
@@ -36,5 +38,13 @@ set_tests_properties(integration_crossoutput PROPERTIES
     ENVIRONMENT "QT_QPA_PLATFORM=offscreen:configfile=${CMAKE_CURRENT_SOURCE_DIR}/integration/twoscreens.json;QT_QUICK_BACKEND=software;QT_FORCE_STDERR_LOGGING=1;XDG_RUNTIME_DIR=${CMAKE_CURRENT_BINARY_DIR}/runtime-crossoutput;XDG_STATE_HOME=${CMAKE_CURRENT_BINARY_DIR}/state-crossoutput"
     FIXTURES_REQUIRED runtime_dir)
 add_test(NAME integration_runtime_dir
-    COMMAND sh -c "mkdir -p '${CMAKE_CURRENT_BINARY_DIR}/runtime' '${CMAKE_CURRENT_BINARY_DIR}/runtime-crossoutput' && chmod 700 '${CMAKE_CURRENT_BINARY_DIR}/runtime' '${CMAKE_CURRENT_BINARY_DIR}/runtime-crossoutput'")
+    COMMAND sh -c "mkdir -p runtime runtime-crossoutput runtime-dismissal && chmod 700 runtime runtime-crossoutput runtime-dismissal")
 set_tests_properties(integration_runtime_dir PROPERTIES FIXTURES_SETUP runtime_dir)
+
+add_test(NAME integration_dismissal
+    COMMAND qml-overlay-compositor --show --socket-name qoc-dismissal
+            --config ${CMAKE_CURRENT_SOURCE_DIR}/integration/dismissal.qml)
+set_tests_properties(integration_dismissal PROPERTIES
+    TIMEOUT 30
+    ENVIRONMENT "QT_QPA_PLATFORM=offscreen:configfile=${CMAKE_CURRENT_SOURCE_DIR}/integration/twoscreens.json;QT_QUICK_BACKEND=software;QT_FORCE_STDERR_LOGGING=1;XDG_RUNTIME_DIR=${CMAKE_CURRENT_BINARY_DIR}/runtime-dismissal;XDG_STATE_HOME=${CMAKE_CURRENT_BINARY_DIR}/state-dismissal;QOC_TEST_CLIENT=$<TARGET_FILE:qoc_test_client>;QT_WAYLAND_HARDWARE_INTEGRATION=;QOC_TEST_HARDWARE_INTEGRATION="
+    FIXTURES_REQUIRED runtime_dir)

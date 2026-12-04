@@ -4,6 +4,7 @@ add_library(qoc_core STATIC
     cardgeometry.cpp
     clipboardsync.cpp
     controlprotocol.cpp
+    dismissalpolicy.cpp
     layoutfile.cpp
     outputidentity.cpp
     processtree.cpp

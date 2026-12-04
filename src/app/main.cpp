@@ -13,6 +13,16 @@
 namespace {
 const QUrl kBundledShell(QStringLiteral("qrc:/qml-overlay-compositor/shell.qml"));
 
+QString initializeEnvironment()
+{
+    // Keep the outer session's display for links and portals, before Qt can change it.
+    const QString outerDisplay = qEnvironmentVariable("WAYLAND_DISPLAY");
+    // Qt selects its Wayland hardware integration during application startup.
+    if (!qEnvironmentVariableIsSet("QT_WAYLAND_HARDWARE_INTEGRATION"))
+        qputenv("QT_WAYLAND_HARDWARE_INTEGRATION", "linux-dmabuf-unstable-v1");
+    return outerDisplay;
+}
+
 std::optional<QUrl> resolveConfig(const QString &requested, QString *error)
 {
     if (!requested.isEmpty()) {
@@ -30,9 +40,7 @@ std::optional<QUrl> resolveConfig(const QString &requested, QString *error)
 
 int main(int argc, char *argv[])
 {
-    // Read before anything can change it: the outer session's display, for links and portals.
-    const QString outerDisplay = qEnvironmentVariable("WAYLAND_DISPLAY");
-
+    const QString outerDisplay = initializeEnvironment();
     QGuiApplication app(argc, argv);
     app.setApplicationName(QStringLiteral("qml-overlay-compositor"));
     app.setApplicationVersion(QStringLiteral(QOC_VERSION));

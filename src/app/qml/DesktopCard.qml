@@ -116,6 +116,17 @@ Item {
     }
 
     onZChanged: save()
+    onInteractingChanged: Overlay.setCardInteracting(card, interacting)
+
+    Connections {
+        target: Overlay
+        function onVisibleChanged() {
+            if (!Overlay.visible && movePointer.active) {
+                movePointer.stop();
+                card.save();
+            }
+        }
+    }
 
     PointerTracker {
         id: movePointer
@@ -174,6 +185,7 @@ Item {
             // Only detects the start of a move; movePointer follows it from there, including
             // onto other outputs.
             DragHandler {
+                enabled: Overlay.visible
                 target: null
                 onActiveChanged: {
                     if (active && card.placedScreen) {
@@ -240,6 +252,7 @@ Item {
                 : (edge.edges & (Qt.LeftEdge | Qt.RightEdge)) ? Qt.SizeHorCursor : Qt.SizeVerCursor
         }
         DragHandler {
+            enabled: Overlay.visible
             target: null
             onActiveChanged: {
                 if (active) {

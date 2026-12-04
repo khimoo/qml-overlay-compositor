@@ -184,7 +184,7 @@ OverlayCompositor {
                 }
 
                 Component.onCompleted: {
-                    Overlay.configureOverlayWindow(overlayWindow, output.targetScreen);
+                    Overlay.configureOverlayWindow(overlayWindow, output.targetScreen, canvas);
                     configured = true;
                 }
             }

@@ -29,6 +29,8 @@ void PointerTracker::start()
 
 void PointerTracker::stop()
 {
+    if (!m_active)
+        return;
     m_active = false;
     qApp->removeEventFilter(this);
     emit activeChanged();
