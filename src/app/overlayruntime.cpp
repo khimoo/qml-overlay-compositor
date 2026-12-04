@@ -1,0 +1,245 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#include "overlayruntime.h"
+
+#include "controlserver.h"
+
+#include <LayerShellQt/Window>
+#include <QGuiApplication>
+#include <QJsonObject>
+#include <QJsonValue>
+#include <QLoggingCategory>
+#include <QWindow>
+
+Q_LOGGING_CATEGORY(lcRuntime, "qoc.runtime")
+
+namespace {
+OverlayRuntime *s_instance = nullptr;
+constexpr int kSaveDelayMs = 300;
+
+qoc::OutputIdentity identityOf(const QScreen *screen)
+{
+    return {screen->manufacturer(), screen->model(), screen->serialNumber(), screen->name()};
+}
+
+qoc::OutputIdentity identityFromVariant(const QVariant &value)
+{
+    return qoc::OutputIdentity::fromJson(QJsonValue::fromVariant(value));
+}
+} // namespace
+
+ScreenModel::ScreenModel(QObject *parent)
+    : QAbstractListModel(parent)
+    , m_screens(QGuiApplication::screens())
+{
+    connect(qApp, &QGuiApplication::screenAdded, this, [this](QScreen *screen) {
+        beginInsertRows({}, int(m_screens.size()), int(m_screens.size()));
+        m_screens.append(screen);
+        endInsertRows();
+    });
+    connect(qApp, &QGuiApplication::screenRemoved, this, [this](QScreen *screen) {
+        const int row = int(m_screens.indexOf(screen));
+        if (row < 0)
+            return;
+        beginRemoveRows({}, row, row);
+        m_screens.removeAt(row);
+        endRemoveRows();
+    });
+}
+
+int ScreenModel::rowCount(const QModelIndex &parent) const
+{
+    return parent.isValid() ? 0 : int(m_screens.size());
+}
+
+QVariant ScreenModel::data(const QModelIndex &index, int role) const
+{
+    if (role != Qt::UserRole || !index.isValid())
+        return {};
+    return QVariant::fromValue(m_screens.at(index.row()));
+}
+
+QHash<int, QByteArray> ScreenModel::roleNames() const
+{
+    return {{Qt::UserRole, "targetScreen"}};
+}
+
+OverlayRuntime::OverlayRuntime(RuntimeOptions options, QObject *parent)
+    : QObject(parent)
+    , m_options(std::move(options))
+    , m_visible(m_options.startVisible)
+{
+    Q_ASSERT(!s_instance);
+    s_instance = this;
+
+    const auto loaded = qoc::layoutfile::load(m_options.layoutPath);
+    if (loaded.corrupt)
+        qCWarning(lcRuntime) << "unreadable layout file moved to" << loaded.quarantinedTo;
+    m_layout = loaded.layout;
+
+    m_saveTimer.setSingleShot(true);
+    m_saveTimer.setInterval(kSaveDelayMs);
+    connect(&m_saveTimer, &QTimer::timeout, this, &OverlayRuntime::saveNow);
+    connect(qApp, &QCoreApplication::aboutToQuit, this, [this] {
+        if (m_saveTimer.isActive())
+            saveNow();
+    });
+}
+
+OverlayRuntime::~OverlayRuntime()
+{
+    s_instance = nullptr;
+}
+
+OverlayRuntime *OverlayRuntime::instance()
+{
+    return s_instance;
+}
+
+OverlayRuntime *OverlayRuntime::create(QQmlEngine *, QJSEngine *)
+{
+    QJSEngine::setObjectOwnership(s_instance, QJSEngine::CppOwnership);
+    return s_instance;
+}
+
+bool OverlayRuntime::startControlServer(QString *error)
+{
+    m_control = new ControlServer(m_options.controlSocketPath, [this](qoc::ControlCommand c) { return handleCommand(c); }, this);
+    return m_control->listen(error);
+}
+
+QString OverlayRuntime::handleCommand(qoc::ControlCommand command)
+{
+    switch (command) {
+    case qoc::ControlCommand::Toggle:
+        toggle();
+        break;
+    case qoc::ControlCommand::Show:
+        setVisible(true);
+        break;
+    case qoc::ControlCommand::Hide:
+        setVisible(false);
+        break;
+    case qoc::ControlCommand::Status:
+        break;
+    case qoc::ControlCommand::ResetLayout:
+        resetLayout();
+        break;
+    }
+    return qoc::visibilityReply(m_visible);
+}
+
+void OverlayRuntime::setVisible(bool visible)
+{
+    if (m_visible == visible)
+        return;
+    m_visible = visible;
+    emit visibleChanged();
+}
+
+void OverlayRuntime::setPersistLayout(bool persist)
+{
+    if (m_persistLayout == persist)
+        return;
+    m_persistLayout = persist;
+    emit persistLayoutChanged();
+}
+
+QProcessEnvironment OverlayRuntime::childEnvironment() const
+{
+    QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
+    env.insert(QStringLiteral("WAYLAND_DISPLAY"), m_options.socketName);
+    env.insert(QStringLiteral("OUTER_WAYLAND_DISPLAY"), m_options.outerWaylandDisplay);
+    if (!m_options.wrapperBinDir.isEmpty())
+        env.insert(QStringLiteral("PATH"), m_options.wrapperBinDir + u':' + env.value(QStringLiteral("PATH")));
+    // Toolkits that would otherwise pick X11 (and so appear outside the overlay) or a
+    // different platform than the one we serve.
+    env.insert(QStringLiteral("QT_QPA_PLATFORM"), QStringLiteral("wayland"));
+    env.insert(QStringLiteral("GDK_BACKEND"), QStringLiteral("wayland"));
+    env.insert(QStringLiteral("ELECTRON_OZONE_PLATFORM_HINT"), QStringLiteral("wayland"));
+    env.insert(QStringLiteral("MOZ_ENABLE_WAYLAND"), QStringLiteral("1"));
+    env.insert(QStringLiteral("SDL_VIDEODRIVER"), QStringLiteral("wayland"));
+    env.remove(QStringLiteral("QT_WAYLAND_SHELL_INTEGRATION"));
+    return env;
+}
+
+void OverlayRuntime::configureOverlayWindow(QWindow *window, QScreen *screen)
+{
+    if (!window || !screen)
+        return;
+    window->setScreen(screen);
+    if (!QGuiApplication::platformName().startsWith(QLatin1StringView("wayland")))
+        return;
+    auto *layer = LayerShellQt::Window::get(window);
+    layer->setLayer(LayerShellQt::Window::LayerOverlay);
+    layer->setAnchors({LayerShellQt::Window::AnchorTop, LayerShellQt::Window::AnchorBottom,
+                       LayerShellQt::Window::AnchorLeft, LayerShellQt::Window::AnchorRight});
+    layer->setExclusiveZone(-1);
+    layer->setKeyboardInteractivity(LayerShellQt::Window::KeyboardInteractivityOnDemand);
+    layer->setScope(QStringLiteral("qml-overlay-compositor"));
+    layer->setScreen(screen);
+}
+
+QVariantMap OverlayRuntime::outputIdentity(QScreen *screen) const
+{
+    if (!screen)
+        return {};
+    return identityOf(screen).toJson().toObject().toVariantMap();
+}
+
+QScreen *OverlayRuntime::resolveScreen(const QVariant &output) const
+{
+    if (!output.isValid() || output.isNull() || (output.typeId() == QMetaType::QString && output.toString().isEmpty()))
+        return QGuiApplication::primaryScreen();
+    const QList<QScreen *> screens = QGuiApplication::screens();
+    QList<qoc::OutputIdentity> connected;
+    for (const QScreen *s : screens)
+        connected << identityOf(s);
+    const qsizetype i = qoc::matchOutput(identityFromVariant(output), connected);
+    return i >= 0 ? screens.at(i) : nullptr;
+}
+
+QVariant OverlayRuntime::placement(const QString &cardId) const
+{
+    if (!m_persistLayout || !m_layout.contains(cardId))
+        return {};
+    const qoc::CardPlacement &p = m_layout.value(cardId);
+    return QVariantMap{
+        {QStringLiteral("output"), p.output.toJson().toObject().toVariantMap()},
+        {QStringLiteral("x"), p.x},
+        {QStringLiteral("y"), p.y},
+        {QStringLiteral("w"), p.w},
+        {QStringLiteral("h"), p.h},
+        {QStringLiteral("z"), p.z},
+    };
+}
+
+void OverlayRuntime::storePlacement(const QString &cardId, const QVariantMap &placement)
+{
+    if (!m_persistLayout || cardId.isEmpty())
+        return;
+    m_layout.insert(cardId, qoc::CardPlacement{
+        .output = identityFromVariant(placement.value(QStringLiteral("output"))),
+        .x = placement.value(QStringLiteral("x")).toInt(),
+        .y = placement.value(QStringLiteral("y")).toInt(),
+        .w = placement.value(QStringLiteral("w")).toInt(),
+        .h = placement.value(QStringLiteral("h")).toInt(),
+        .z = placement.value(QStringLiteral("z")).toInt(),
+    });
+    m_saveTimer.start();
+}
+
+void OverlayRuntime::resetLayout()
+{
+    m_layout.clear();
+    m_saveTimer.stop();
+    if (m_persistLayout)
+        saveNow();
+    emit resetLayoutRequested();
+}
+
+void OverlayRuntime::saveNow()
+{
+    QString error;
+    if (!qoc::layoutfile::save(m_options.layoutPath, m_layout, &error))
+        qCWarning(lcRuntime) << "cannot save layout:" << error;
+}

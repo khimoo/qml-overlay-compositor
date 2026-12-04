@@ -1,0 +1,249 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+import QtQuick
+import QtQuick.Effects
+import QmlOverlay
+
+// Frame for anything placed on the overlay: title bar drag, edge resize, click to raise,
+// rounded clipping. Children go into the area below the title bar.
+Item {
+    id: card
+
+    readonly property bool isDesktopCard: true
+    // Key in layout.json. Cards without one are not persisted.
+    property string cardId
+    // Output to show on: a port name ("DP-1"), an identity map from layout.json, or
+    // undefined for the primary screen.
+    property var output
+    property string title
+    property color color: "#ee1e1f26"
+    property color titleColor: "#e8e8ef"
+    property color accentColor: "#7c8cff"
+    property real radius: 12
+    property int titleBarHeight: 30
+    property int resizeMargin: 6
+    property int minimumWidth: 160
+    property int minimumHeight: 100
+    property bool resizable: true
+    property bool closable: false
+
+    default property alias content: body.data
+    readonly property alias body: body
+    // Unclipped layer above the card, for things that may extend past its edges.
+    readonly property alias popupLayer: popupLayer
+    readonly property bool interacting: moveHandler.active || resizeActive
+
+    // Set by OverlayShell.
+    property QtObject shell
+    property var placedScreen: null
+
+    property bool resizeActive: false
+    property var initialPlacement
+
+    signal resizeStarted()
+    signal resizing(int bodyWidth, int bodyHeight)
+    signal resizeFinished(int bodyWidth, int bodyHeight)
+    signal closeRequested()
+
+    function raise() {
+        if (shell)
+            shell.raise(card);
+    }
+
+    function captureInitial() {
+        initialPlacement = { output: output, x: x, y: y, w: width, h: height };
+    }
+
+    function applyPlacement(p) {
+        output = p.output;
+        x = p.x;
+        y = p.y;
+        width = p.w;
+        height = p.h;
+        z = p.z;
+    }
+
+    function resetToInitial() {
+        const p = initialPlacement;
+        output = p.output;
+        x = p.x;
+        y = p.y;
+        width = p.w;
+        height = p.h;
+    }
+
+    function save() {
+        if (cardId === "" || !placedScreen)
+            return;
+        Overlay.storePlacement(cardId, {
+            output: Overlay.outputIdentity(placedScreen),
+            x: Math.round(x), y: Math.round(y), w: Math.round(width), h: Math.round(height), z: z,
+        });
+    }
+
+    function resizeFrom(edges, start, dx, dy) {
+        let nx = start.x, ny = start.y, nw = start.width, nh = start.height;
+        if (edges & Qt.LeftEdge) {
+            nw = Math.max(minimumWidth, start.width - dx);
+            nx = start.x + start.width - nw;
+        } else if (edges & Qt.RightEdge) {
+            nw = Math.max(minimumWidth, start.width + dx);
+        }
+        if (edges & Qt.TopEdge) {
+            nh = Math.max(minimumHeight, start.height - dy);
+            ny = start.y + start.height - nh;
+        } else if (edges & Qt.BottomEdge) {
+            nh = Math.max(minimumHeight, start.height + dy);
+        }
+        x = nx;
+        y = ny;
+        width = nw;
+        height = nh;
+        resizing(body.width, body.height);
+    }
+
+    onZChanged: save()
+
+    // Rendering the frame into a layer and masking it is what rounds the corners of a live
+    // client surface; Item.clip only clips to rectangles.
+    Item {
+        id: frame
+        anchors.fill: parent
+        layer.enabled: card.radius > 0 && GraphicsInfo.api !== GraphicsInfo.Software
+        layer.effect: MultiEffect {
+            maskEnabled: true
+            maskSource: frameMask
+            maskThresholdMin: 0.5
+            maskSpreadAtMin: 1.0
+        }
+
+        Rectangle {
+            anchors.fill: parent
+            color: card.color
+            radius: card.radius
+        }
+
+        Item {
+            id: titleBar
+            anchors { left: parent.left; right: parent.right; top: parent.top }
+            height: card.titleBarHeight
+
+            Text {
+                anchors { left: parent.left; right: closeButton.left; verticalCenter: parent.verticalCenter; leftMargin: 12; rightMargin: 8 }
+                text: card.title
+                color: card.titleColor
+                elide: Text.ElideRight
+                font.pixelSize: 13
+                font.bold: true
+            }
+
+            Rectangle {
+                id: closeButton
+                visible: card.closable
+                anchors { right: parent.right; verticalCenter: parent.verticalCenter; rightMargin: 8 }
+                width: visible ? 18 : 0
+                height: 18
+                radius: 9
+                color: closeHover.hovered ? "#e5484d" : Qt.rgba(1, 1, 1, 0.15)
+                HoverHandler { id: closeHover }
+                TapHandler { onTapped: card.closeRequested() }
+            }
+
+            DragHandler {
+                id: moveHandler
+                target: card
+                // Keep part of the title bar on screen so the card can always be grabbed again.
+                xAxis.minimum: card.parent ? 60 - card.width : -Infinity
+                xAxis.maximum: card.parent ? card.parent.width - 60 : Infinity
+                yAxis.minimum: 0
+                yAxis.maximum: card.parent ? card.parent.height - card.titleBarHeight : Infinity
+                onActiveChanged: if (!active) card.save()
+            }
+        }
+
+        Item {
+            id: body
+            anchors { left: parent.left; right: parent.right; top: titleBar.bottom; bottom: parent.bottom }
+            clip: true
+        }
+    }
+
+    Item {
+        id: frameMask
+        anchors.fill: parent
+        layer.enabled: true
+        visible: false
+        Rectangle {
+            anchors.fill: parent
+            radius: card.radius
+        }
+    }
+
+    Rectangle {
+        anchors.fill: parent
+        radius: card.radius
+        color: "transparent"
+        border.width: 1
+        border.color: card.activeFocus || (card.shell && card.shell.topZ === card.z) ? card.accentColor : Qt.rgba(1, 1, 1, 0.12)
+    }
+
+    Item {
+        id: popupLayer
+        anchors.fill: parent
+        z: 10
+    }
+
+    // Sees every press on the card without taking it from the client surface underneath.
+    Item {
+        anchors.fill: parent
+        z: 20
+        PointHandler {
+            onActiveChanged: if (active) card.raise()
+        }
+    }
+
+    component ResizeEdge: Item {
+        id: edge
+        required property int edges
+        property rect start
+        property point pressScene
+
+        z: 30
+        visible: card.resizable
+
+        HoverHandler {
+            cursorShape: (edge.edges === (Qt.LeftEdge | Qt.TopEdge) || edge.edges === (Qt.RightEdge | Qt.BottomEdge)) ? Qt.SizeFDiagCursor
+                : (edge.edges === (Qt.RightEdge | Qt.TopEdge) || edge.edges === (Qt.LeftEdge | Qt.BottomEdge)) ? Qt.SizeBDiagCursor
+                : (edge.edges & (Qt.LeftEdge | Qt.RightEdge)) ? Qt.SizeHorCursor : Qt.SizeVerCursor
+        }
+        DragHandler {
+            target: null
+            onActiveChanged: {
+                if (active) {
+                    edge.start = Qt.rect(card.x, card.y, card.width, card.height);
+                    edge.pressScene = centroid.scenePressPosition;
+                    card.resizeActive = true;
+                    card.raise();
+                    card.resizeStarted();
+                } else {
+                    card.resizeActive = false;
+                    card.resizeFinished(body.width, body.height);
+                    card.save();
+                }
+            }
+            onCentroidChanged: {
+                if (active)
+                    card.resizeFrom(edge.edges, edge.start, centroid.scenePosition.x - edge.pressScene.x,
+                                    centroid.scenePosition.y - edge.pressScene.y);
+            }
+        }
+    }
+
+    ResizeEdge { edges: Qt.LeftEdge; x: -card.resizeMargin; y: card.resizeMargin; width: 2 * card.resizeMargin; height: card.height - 2 * card.resizeMargin }
+    ResizeEdge { edges: Qt.RightEdge; x: card.width - card.resizeMargin; y: card.resizeMargin; width: 2 * card.resizeMargin; height: card.height - 2 * card.resizeMargin }
+    ResizeEdge { edges: Qt.TopEdge; x: card.resizeMargin; y: -card.resizeMargin; width: card.width - 2 * card.resizeMargin; height: 2 * card.resizeMargin }
+    ResizeEdge { edges: Qt.BottomEdge; x: card.resizeMargin; y: card.height - card.resizeMargin; width: card.width - 2 * card.resizeMargin; height: 2 * card.resizeMargin }
+    ResizeEdge { edges: Qt.LeftEdge | Qt.TopEdge; x: -card.resizeMargin; y: -card.resizeMargin; width: 2 * card.resizeMargin; height: 2 * card.resizeMargin }
+    ResizeEdge { edges: Qt.RightEdge | Qt.TopEdge; x: card.width - card.resizeMargin; y: -card.resizeMargin; width: 2 * card.resizeMargin; height: 2 * card.resizeMargin }
+    ResizeEdge { edges: Qt.LeftEdge | Qt.BottomEdge; x: -card.resizeMargin; y: card.height - card.resizeMargin; width: 2 * card.resizeMargin; height: 2 * card.resizeMargin }
+    ResizeEdge { edges: Qt.RightEdge | Qt.BottomEdge; x: card.width - card.resizeMargin; y: card.height - card.resizeMargin; width: 2 * card.resizeMargin; height: 2 * card.resizeMargin }
+}

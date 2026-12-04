@@ -1,0 +1,122 @@
+# qml-overlay-compositor
+
+Niri などの Wayland コンポジタの上に、キー 1 回で開閉できる全画面オーバーレイを出すフレームワークです。
+オーバーレイの中は入れ子の Wayland コンポジタになっていて、QML で書いたウィジェット（付箋など）と本物の Wayland アプリ（Thunderbird、Discord、ターミナルなど）を、カードとしてドラッグ移動、リサイズして並べられます。
+
+ライセンスは GPL-3.0-or-later です。
+
+## 構成
+
+| 層 | 中身 | 場所 |
+|---|---|---|
+| Layer 1 | C++20 / Qt 6 のエンジン。オーバーレイウィンドウ、入れ子コンポジタ、IME 中継、クリップボード同期、IPC | `src/app`, `src/core`, `src/ctl` |
+| Layer 2〜3 | QML 部品。`OverlayShell`, `DesktopCard`, `ManagedApp` | `src/app/qml` |
+| Layer 4〜5 | ユーザーの `shell.qml` | `~/.config/qml-overlay-compositor/shell.qml` |
+
+`src/core` は Wayland に依存しない純粋なロジック（`layout.json` の読み書き、出力の同定、IPC プロトコル、リサイズ間引き、text-input-v3 の状態遷移、クリップボードのループ防止）で、単体テストはここを対象にしています。
+
+### Layer 1 の動作
+
+- オーバーレイ: 接続中の画面ごとに `wlr-layer-shell` の overlay 層ウィンドウを 1 枚作ります（LayerShellQt）。各ウィンドウは入れ子コンポジタの `WaylandOutput` です。開閉は全画面一括です。
+- 入れ子コンポジタ: `QtWaylandCompositor` に `xdg-shell` と `xdg-decoration`（サーバー側装飾を要求し、クライアント側のタイトルバーを消す）を載せ、ソケット `qml-overlay-0` を公開します。
+- 日本語入力: `zwp_text_input_manager_v3` を自前の拡張として実装しています。内側クライアントの `enable` / `set_surrounding_text` / `set_cursor_rectangle` / `commit` などを、外側ウィンドウの `QInputMethod`（Niri 上の fcitx5）への問い合わせ応答に変換し、確定文字列と preedit を内側へ返します。UTF-8 のバイトオフセットと QString の文字位置の変換、preedit 内のカーソル位置もここで扱います。
+- クリップボード: 外側の `QClipboard` と内側の選択（retained selection）を双方向に写します。自分が書いた内容がもう一方から戻ってきた場合は送り返しません。対象の MIME 型は `text/plain`、`text/html`、`text/uri-list`、`image/png` です。
+- 外部リンク: 内側で起動するアプリには `OUTER_WAYLAND_DISPLAY` を渡し、`PATH` の先頭に `xdg-open` のラッパーを置きます。ラッパーは `WAYLAND_DISPLAY` を外側に戻してから本物の `xdg-open` を実行するので、リンクは外側のブラウザで開きます。
+- IPC: `$XDG_RUNTIME_DIR/qml-overlay-compositor/control.sock` で待ち受けます。
+- 画面の切断: 出力が消えると、そこにあったカードは描画されなくなるだけで、アプリは動き続けます。同じモニタが再接続されると元の位置に戻ります。モニタは EDID（メーカー、モデル、シリアル）で同定し、EDID が取れない場合と、同じ型番のモニタが複数ある場合はポート名（`DP-1` など）で区別します。別のモニタが同じポートに挿さっても、そちらへは移りません。
+
+## ビルド
+
+```sh
+nix build            # ビルドとテスト（offscreen で実行）
+nix flake check
+nix develop          # cmake -B build -G Ninja && cmake --build build && ctest --test-dir build
+```
+
+成果物は `qml-overlay-compositor`（本体）と `qml-overlay-ctl`（制御 CLI）です。
+
+## 使い方
+
+```sh
+qml-overlay-compositor                 # 隠れた状態で起動
+qml-overlay-compositor --show          # 表示した状態で起動
+qml-overlay-compositor --config ./my-shell.qml
+qml-overlay-ctl toggle                 # show | hide | status | reset-layout
+```
+
+設定ファイルは `--config` の指定、`$XDG_CONFIG_HOME/qml-overlay-compositor/shell.qml`、同梱の `examples/basic/shell.qml` の順に探します。
+`qml-overlay-ctl` は表示状態（`visible` または `hidden`）を 1 行で返し、エラー時は終了コード 1 を返します。
+
+### Niri の設定例
+
+```kdl
+spawn-at-startup "qml-overlay-compositor"
+
+binds {
+    Mod+Grave { spawn "qml-overlay-ctl" "toggle"; }
+}
+```
+
+### shell.qml
+
+```qml
+import QtQuick
+import QmlOverlay
+
+OverlayShell {
+    persistLayout: true
+
+    ManagedApp {
+        cardId: "mail"
+        command: ["thunderbird"]
+        appId: "thunderbird"      // pid で見つからないときに app_id で取り込む
+        restartOnCrash: true
+        output: "DP-1"            // 省略するとプライマリ画面
+        x: 80; y: 80; width: 1000; height: 700
+    }
+
+    DesktopCard {
+        cardId: "memo"
+        title: "メモ"
+        x: 1120; y: 80; width: 320; height: 260
+        TextEdit { anchors.fill: parent; anchors.margins: 12 }
+    }
+}
+```
+
+`DesktopCard` は任意の QML を中に置けるカード枠です。タイトルバーのドラッグで移動、縁のドラッグでリサイズ、クリックで最前面に来ます。
+`ManagedApp` は `command` を内側の `WAYLAND_DISPLAY` で起動し、その子孫プロセスが開いた最初のウィンドウをカードに入れます。リサイズ中の configure は既定で 50 ms に 1 回に間引きます（`configureInterval`）。
+どの `ManagedApp` にも属さないウィンドウ（ダイアログや、内側のターミナルから起動したアプリ）は、`OverlayShell.unmanagedCard` のカードで表示されます。
+
+## layout.json
+
+カードの位置は `$XDG_STATE_HOME/qml-overlay-compositor/layout.json`（既定は `~/.local/state/qml-overlay-compositor/layout.json`）に保存されます。
+
+```json
+{
+    "version": 1,
+    "cards": {
+        "memo": {
+            "output": { "manufacturer": "Dell Inc.", "model": "U2720Q", "serial": "", "port": "DP-1" },
+            "x": 1120, "y": 80, "w": 320, "h": 260, "z": 4
+        }
+    }
+}
+```
+
+- キーは `cardId` です。`cardId` のないカードは保存しません。
+- `x`, `y` はその出力の左上からの位置、`w`, `h` はカード全体（タイトルバー込み）の大きさ、`z` は重なり順です。
+- `output` は文字列（ポート名）でも書けます。
+- `layout.json` に値があるカードはそれを使い、なければ `shell.qml` の値を使います。`reset-layout` で `layout.json` を空にし、全カードを `shell.qml` の値に戻します。
+- `persistLayout: false` にすると読み書きをせず、常に `shell.qml` の値で配置します。
+- 書き込みは一時ファイルへの書き出しとリネームで行うので、途中で落ちても壊れたファイルは残りません。読めないファイルは `layout.json.corrupt-<日時>` に退避してから空の状態で始めます。
+
+## 既知の制約
+
+- 日本語入力の中継は単体テストで状態遷移と変換を確かめていますが、実機の fcitx5 との組み合わせはまだ確認していません。text-input-v3 を使わないクライアント（X11 アプリ、古い Electron）では IME は中継されません。
+- Wayland では外側のクリップボードの変更はフォーカスのあるクライアントにしか通知されません。オーバーレイを閉じている間に外でコピーした内容は、オーバーレイを開いてフォーカスを得た時点で内側に写る想定ですが、実機では未確認です。
+- カードを別の画面へドラッグで移すことはできません。画面は `output` で指定します。
+- クライアントからの移動要求（独自タイトルバーのドラッグ）はカードごと動かしますが、クライアントからのリサイズ要求には従いません。
+- 単一インスタンスのアプリ（Thunderbird、Discord など）は、外側ですでに起動していると内側では開かず、外側のインスタンスに処理を渡します。
+- `ManagedApp` は X11 へ逃げないよう `GDK_BACKEND=wayland` などを設定しますが、`DISPLAY` は残すので、X11 専用アプリは外側に表示されます。
+- Nix でビルドした本体は Qt の環境変数（`QT_PLUGIN_PATH` など）を設定したラッパーから起動されるため、内側で起動する Qt アプリにもその値が引き継がれます。

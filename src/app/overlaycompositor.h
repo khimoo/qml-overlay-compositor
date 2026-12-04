@@ -1,0 +1,38 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#pragma once
+
+#include "clipboardsync.h"
+
+#include <QQmlEngine>
+#include <QWaylandQuickCompositor>
+
+class TextInputManagerV3;
+
+// WaylandCompositor with the overlay's own protocol support: text-input-v3 relayed to the
+// host input method, and the clipboard mirrored between the outer session and the clients.
+class OverlayCompositor : public QWaylandQuickCompositor
+{
+    Q_OBJECT
+    QML_ELEMENT
+    // Same role as WaylandCompositor's default property, which the C++ base class lacks:
+    // holds extensions, outputs and anything else declared inside the element.
+    Q_PROPERTY(QQmlListProperty<QObject> data READ data DESIGNABLE false)
+    Q_CLASSINFO("DefaultProperty", "data")
+
+public:
+    explicit OverlayCompositor(QObject *parent = nullptr);
+
+    QQmlListProperty<QObject> data() { return QQmlListProperty<QObject>(this, &m_objects); }
+
+    void create() override;
+
+protected:
+    void retainedSelectionReceived(QMimeData *mimeData) override;
+
+private:
+    void outerClipboardChanged();
+
+    QList<QObject *> m_objects;
+    TextInputManagerV3 *m_textInput;
+    qoc::ClipboardLoopGuard m_clipboardGuard;
+};
