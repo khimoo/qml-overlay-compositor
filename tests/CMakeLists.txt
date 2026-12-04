@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 find_package(Qt6 REQUIRED COMPONENTS Test)
+pkg_check_modules(WAYLAND_CLIENT REQUIRED IMPORTED_TARGET wayland-client)
 
 function(qoc_add_test name)
     add_executable(${name} ${name}.cpp)
@@ -18,16 +19,17 @@ qoc_add_test(tst_textinputv3)
 qoc_add_test(tst_clipboardsync)
 qoc_add_test(tst_processtree)
 
-# Runs the real compositor headless with a Wayland client inside it.
+# Runs the real compositor from a hidden start with a Wayland client inside it.
 add_executable(qoc_test_client integration/client.cpp)
-target_link_libraries(qoc_test_client PRIVATE Qt6::Gui)
+target_link_libraries(qoc_test_client PRIVATE Qt6::Gui PkgConfig::WAYLAND_CLIENT)
 add_test(NAME integration_managedapp
     COMMAND ${CMAKE_COMMAND} -E env --unset=QT_WAYLAND_HARDWARE_INTEGRATION
-            $<TARGET_FILE:qml-overlay-compositor> --show --socket-name qoc-integration
+            --unset=QT_WAYLAND_CLIENT_BUFFER_INTEGRATION
+            $<TARGET_FILE:qml-overlay-compositor> --socket-name qoc-integration
             --config ${CMAKE_CURRENT_SOURCE_DIR}/integration/managedapp.qml)
 set_tests_properties(integration_managedapp PROPERTIES
     TIMEOUT 30
-    ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software;QT_FORCE_STDERR_LOGGING=1;XDG_RUNTIME_DIR=${CMAKE_CURRENT_BINARY_DIR}/runtime;XDG_STATE_HOME=${CMAKE_CURRENT_BINARY_DIR}/state;QOC_TEST_CLIENT=$<TARGET_FILE:qoc_test_client>;QOC_TEST_HARDWARE_INTEGRATION=linux-dmabuf-unstable-v1"
+    ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software;QT_FORCE_STDERR_LOGGING=1;XDG_RUNTIME_DIR=${CMAKE_CURRENT_BINARY_DIR}/runtime;XDG_STATE_HOME=${CMAKE_CURRENT_BINARY_DIR}/state;QOC_TEST_CLIENT=$<TARGET_FILE:qoc_test_client>;QOC_TEST_NO_DMABUF=1"
     FIXTURES_REQUIRED runtime_dir)
 add_test(NAME integration_crossoutput
     COMMAND qml-overlay-compositor --show --socket-name qoc-crossoutput

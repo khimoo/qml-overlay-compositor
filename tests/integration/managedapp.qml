@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Exits 0 once a ManagedApp has launched its command, claimed the window it opened, and the
-// window has followed the card's size through an initial configure and a later resize.
+// A real client must commit a buffer before the overlay is ever shown, then survive showing
+// the overlay and resizing its card.
 import QtQuick
+import QtQuick.Window
 import QmlOverlay
 
 OverlayShell {
@@ -32,14 +33,28 @@ OverlayShell {
         running: true
         onTriggered: {
             const geometry = app.xdgSurface ? app.xdgSurface.windowGeometry : null;
-            if (shell.step === 0 && geometry && geometry.width === app.body.width && geometry.height === app.body.height) {
-                if (app.toplevel.title !== "qoc-test-client")
-                    shell.fail("unexpected title " + app.toplevel.title);
-                if (app.parent === null)
-                    shell.fail("card was not placed on an output");
+            const window = app.Window.window;
+            if (shell.step === 0) {
+                if (Overlay.visible || (window && window.visible)) {
+                    shell.fail("overlay was shown before the client committed a buffer");
+                    return;
+                }
+                if (app.process.lastError !== "") {
+                    shell.fail(app.process.lastError);
+                    return;
+                }
+                if (!geometry || !app.xdgSurface.surface.hasContent
+                        || geometry.width !== app.body.width || geometry.height !== app.body.height)
+                    return;
+                if (app.toplevel.title !== "qoc-test-client" || !window) {
+                    shell.fail("client not placed on an output or unexpected title " + app.toplevel.title);
+                    return;
+                }
                 shell.step = 1;
+                Overlay.visible = true;
                 app.width = 520;
-            } else if (shell.step === 1 && geometry.width === 520 && geometry.height === app.body.height) {
+            } else if (window && window.visible && geometry && app.xdgSurface.surface.hasContent
+                       && geometry.width === 520 && geometry.height === app.body.height) {
                 console.log("PASS");
                 Qt.exit(0);
             }

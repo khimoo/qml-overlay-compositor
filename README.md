@@ -47,7 +47,7 @@ qml-overlay-ctl toggle                 # show | hide | status | reset-layout | r
 設定ファイルは `--config` の指定、`$XDG_CONFIG_HOME/qml-overlay-compositor/shell.qml`、同梱の `examples/basic/shell.qml` の順に探します。
 `qml-overlay-ctl` は表示状態（`visible` または `hidden`）を 1 行で返し、エラー時は終了コード 1 を返します。
 Niri では `Mod` 単押しに `qml-overlay-ctl toggle` を割り当てると、オーバーレイを開閉できます。開いている間は、どの画面でもカードのない背景を左クリックするか、フォーカスがカードの外にある状態で `Esc` を押すと、全画面のオーバーレイを閉じます。フォーカスがカード内にあるときは `Esc` を奪いません。
-起動時、`QT_WAYLAND_HARDWARE_INTEGRATION` が未設定なら `linux-dmabuf-unstable-v1` を使います。環境変数を明示的に設定した場合はその値を使います。
+バッファ連携方式は Qt に任せます。Nix パッケージの既定は `wayland-egl` です。入れ子の EGL でこの方式が使えない場合、内側のアプリは共有メモリ (`wl_shm`) で接続できます。共有メモリに対応しないアプリは動作しないことがあります。`QT_WAYLAND_HARDWARE_INTEGRATION` などを明示した場合は Qt がその設定を読みますが、`linux-dmabuf-unstable-v1` の強制指定は、EGL の初期化に失敗した環境でも DMA-BUF を公開し、本体がクラッシュするため避けてください。
 `reclaim` は、未接続の出力に置かれて見えなくなっているカードを、プライマリ（なければ先頭）の出力に移し、画面内に収まる位置へ直して `layout.json` に書き込みます。画面より大きいカードは画面の大きさに縮めます。
 
 ### Niri の設定例

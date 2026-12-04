@@ -4,6 +4,55 @@
 #include <QPainter>
 #include <QRasterWindow>
 
+#include <wayland-client.h>
+
+#include <cstring>
+#include <memory>
+
+namespace {
+struct BufferGlobals {
+    bool shm = false;
+    bool dmabuf = false;
+};
+
+bool checkBufferGlobals()
+{
+    // A raster window alone would still work with a broken DMA-BUF global advertised.
+    const std::unique_ptr<wl_display, decltype(&wl_display_disconnect)> display{
+        wl_display_connect(nullptr), wl_display_disconnect,
+    };
+    if (!display) {
+        qCritical("Could not connect to the nested Wayland display");
+        return false;
+    }
+    BufferGlobals globals;
+    const wl_registry_listener listener{
+        [](void *data, wl_registry *, uint32_t, const char *interface, uint32_t) {
+            auto &seen = *static_cast<BufferGlobals *>(data);
+            if (std::strcmp(interface, "wl_shm") == 0)
+                seen.shm = true;
+            if (std::strcmp(interface, "zwp_linux_dmabuf_v1") == 0)
+                seen.dmabuf = true;
+        },
+        [](void *, wl_registry *, uint32_t) {},
+    };
+    const std::unique_ptr<wl_registry, decltype(&wl_registry_destroy)> registry{
+        wl_display_get_registry(display.get()), wl_registry_destroy,
+    };
+    if (!registry || wl_registry_add_listener(registry.get(), &listener, &globals) < 0) {
+        qCritical("Could not listen to the nested Wayland registry");
+        return false;
+    }
+    const int result = wl_display_roundtrip(display.get());
+    if (result < 0 || !globals.shm || globals.dmabuf) {
+        qCritical("Expected wl_shm and no zwp_linux_dmabuf_v1 in the nested Wayland registry (roundtrip=%d, shm=%d, dmabuf=%d)",
+                  result, globals.shm, globals.dmabuf);
+        return false;
+    }
+    return true;
+}
+} // namespace
+
 class Window : public QRasterWindow
 {
 protected:
@@ -18,6 +67,8 @@ int main(int argc, char **argv)
         qCritical("Unexpected QT_WAYLAND_HARDWARE_INTEGRATION in the nested client");
         return 1;
     }
+    if (qEnvironmentVariableIsSet("QOC_TEST_NO_DMABUF") && !checkBufferGlobals())
+        return 1;
     QGuiApplication app(argc, argv);
     Window window;
     window.setTitle(QStringLiteral("qoc-test-client"));

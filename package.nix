@@ -46,6 +46,8 @@ stdenv.mkDerivation {
   doCheck = true;
   preCheck = ''
     export QT_QPA_PLATFORM=offscreen
+    # Exercise the same QtWayland server plugins as the installed wrapper.
+    export QT_PLUGIN_PATH="${qt6.qtwayland}/${qt6.qtbase.qtPluginPrefix}''${QT_PLUGIN_PATH:+:$QT_PLUGIN_PATH}"
     export HOME=$TMPDIR
   '';
 
