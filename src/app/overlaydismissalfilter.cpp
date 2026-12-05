@@ -8,6 +8,7 @@
 #include <QQuickItem>
 #include <QQuickWindow>
 #include <QStyleHints>
+#include <QWaylandQuickItem>
 #include <algorithm>
 
 namespace {
@@ -117,9 +118,19 @@ bool OverlayDismissalFilter::handleMouse(QQuickWindow *window, QQuickItem *canva
 
 bool OverlayDismissalFilter::eventFilter(QObject *watched, QEvent *event)
 {
+    const auto type = event->type();
+    // Qt Quick can synthesize hover at frame time even with a card's DragHandler grabbing
+    // the pointer. Filter at delivery to the Wayland item (including popups and subsurfaces),
+    // not at the window, so the card handlers still see movement.
+    if (!m_interactingCards.isEmpty()
+        && (type == QEvent::MouseMove || type == QEvent::HoverEnter || type == QEvent::HoverMove)
+        && qobject_cast<QWaylandQuickItem *>(watched)) {
+        event->accept();
+        return true;
+    }
+
     auto *window = qobject_cast<QQuickWindow *>(watched);
     auto *canvas = window ? m_canvases.value(window).data() : nullptr;
-    const auto type = event->type();
     if (window && window == m_pressWindow && (type == QEvent::UngrabMouse || type == QEvent::Hide
                                               || type == QEvent::WindowDeactivate || type == QEvent::Leave)) {
         cancelClick();

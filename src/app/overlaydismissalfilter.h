@@ -14,7 +14,7 @@ class QPointingDevice;
 class QQuickItem;
 class QQuickWindow;
 
-// Adapts window-level Qt events and the Quick scene to the dismissal policy.
+// Applies the dismissal policy to window events and shields Wayland items during card gestures.
 class OverlayDismissalFilter : public QObject
 {
 public:

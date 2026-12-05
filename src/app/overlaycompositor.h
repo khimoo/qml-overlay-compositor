@@ -28,6 +28,7 @@ public:
 
     void create() override;
     Q_INVOKABLE void clearClientKeyboardFocus();
+    Q_INVOKABLE void clearClientMouseFocus();
 
 protected:
     void retainedSelectionReceived(QMimeData *mimeData) override;

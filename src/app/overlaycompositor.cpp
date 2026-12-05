@@ -35,6 +35,12 @@ void OverlayCompositor::clearClientKeyboardFocus()
         seat->setKeyboardFocus(nullptr);
 }
 
+void OverlayCompositor::clearClientMouseFocus()
+{
+    if (auto *seat = defaultSeat())
+        seat->setMouseFocus(nullptr);
+}
+
 void OverlayCompositor::outerClipboardChanged()
 {
     const QMimeData *outer = QGuiApplication::clipboard()->mimeData(QClipboard::Clipboard);

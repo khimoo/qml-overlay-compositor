@@ -109,7 +109,11 @@ FocusScope {
         resizing(body.width, body.height);
     }
 
-    onInteractingChanged: Overlay.setCardInteracting(card, interacting)
+    onInteractingChanged: {
+        Overlay.setCardInteracting(card, interacting);
+        if (interacting && shell)
+            shell.clearClientMouseFocus();
+    }
 
     Connections {
         target: Overlay
