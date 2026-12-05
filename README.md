@@ -45,10 +45,14 @@ qml-overlay-compositor --config ./my-shell.qml
 qml-overlay-ctl toggle                 # show | hide | status | reset-layout | reclaim
 qml-overlay-ctl focus-next             # 次のカードへフォーカス
 qml-overlay-ctl focus-prev             # 前のカードへフォーカス
+qml-overlay-ctl apps                   # name を持つ ManagedApp の一覧（JSON）
+qml-overlay-ctl toggle-app thunderbird # 止まっていれば起動、動いていれば終了
 ```
 
 設定ファイルは `--config` の指定、`$XDG_CONFIG_HOME/qml-overlay-compositor/shell.qml`、同梱の `examples/basic/shell.qml` の順に探します。
-`qml-overlay-ctl` は表示状態（`visible` または `hidden`）を 1 行で返し、エラー時は終了コード 1 を返します。
+`qml-overlay-ctl` は表示状態（`visible` または `hidden`）を 1 行で返し、エラー時は終了コード 1 を返します。`apps` と `toggle-app` だけは別の 1 行を返します。
+`apps` は `name` を設定した `ManagedApp` を宣言順に、`[{"label":"Thunderbird","name":"thunderbird","running":true}]` の形の 1 行の JSON で返します。`label` を省略した場合は `name` が入ります。`running` はプロセスが動いているかどうかで、ウィンドウの有無は見ません。
+`toggle-app <name>` は、その名前のプロセスが止まっていれば起動して `starting` を、動いていれば SIGTERM を送って `stopping` を返します。3 秒で終わらないプロセスは SIGKILL で止めます。この停止はクラッシュとして扱わず、`restartOnCrash` でも再起動しません。該当する名前がなければエラーです。
 `focus-next` / `focus-prev` は、全画面のカードを直近に使った順（Alt+Tab と同じ順）に前後へ巡回し、選んだカードを最前面にしてキーボードフォーカスを移します。まだ使っていないカードは、使ったカードの後ろに登録順で並びます。未接続の画面のカードはスキップします。非表示のときはオーバーレイを開き、最も最近／最も昔に使ったカードを選びます。カードがなければ表示するだけです。
 巡回中の選択は、`Super` を離したときに確定し、そのカードが最も最近使ったカードになります。確定するまでは、続けて `focus-next` を送るとさらに前に使ったカードへ進みます。外側のコンポジタが `Super` のリリースをオーバーレイへ渡さない場合に備えて、クリック、修飾キー以外のキー入力、オーバーレイを閉じる操作、最後の巡回から 1.5 秒の無操作でも確定します。クリックしたカードや、`defaultFocusAppId` で開いたときに選ばれたカードも、その時点で最も最近使ったカードになります。
 Niri では `Mod` 単押しに `qml-overlay-ctl toggle` を割り当てると、オーバーレイを開閉できます。開いている間は、どの画面でもカードのない背景を左クリックするか、フォーカスがカードの外にある状態で `Esc` を押すと、全画面のオーバーレイを閉じます。フォーカスがカード内にあるときは `Esc` を奪いません。
@@ -88,6 +92,8 @@ OverlayShell {
     }
 
     ManagedApp {
+        name: "thunderbird"
+        label: "Thunderbird"
         command: ["thunderbird"]
         restartOnCrash: true
     }
@@ -106,7 +112,7 @@ OverlayShell {
 `Overlay.defaultFocusAppId` は既定で空です。設定すると、オーバーレイを開いたとき、その `app_id` を持つ表示可能なウィンドウのうち、最初に登録されたカードにフォーカスします。該当カードがなければフォーカスは指定しません。
 
 `DesktopCard` は任意の QML を中に置けるカード枠です。タイトルバーのドラッグで移動、縁のドラッグでリサイズ、クリックで最前面に来ます。ドラッグ中にポインタが隣の画面に入ると、カードはその画面へ移ります。フォーカス巡回で入力欄に直接フォーカスさせたい場合は、入力欄に `focus: true` を設定できます。
-`ManagedApp` は `command` を内側の `WAYLAND_DISPLAY` で起動するだけです。`OverlayShell` は起動元に関係なく、内側の `xdg-shell` に実際に表示されたトップレベルウィンドウごとに 1 枚のカードを並べます。カードに閉じるボタンはありません。アプリ側でウィンドウを閉じるとカードは消えます。リサイズ中の configure は既定で 50 ms に 1 回に間引きます。
+`ManagedApp` は `command` を内側の `WAYLAND_DISPLAY` で起動するだけです。`autoStart: false` にすると、起動時には実行せず `toggle-app` を待ちます。`name` は `apps` と `toggle-app` で使う名前で（QML では `id` が予約されているため `name` です）、`label` は一覧に出す表示名です。`OverlayShell` は起動元に関係なく、内側の `xdg-shell` に実際に表示されたトップレベルウィンドウごとに 1 枚のカードを並べます。カードに閉じるボタンはありません。アプリ側でウィンドウを閉じるとカードは消えます。リサイズ中の configure は既定で 50 ms に 1 回に間引きます。
 
 旧設定から移行する場合は、`ManagedApp` から `cardId`、`appId`、`output`、座標・サイズなどカード用のプロパティを取り除いてください。`OverlayShell.unmanagedCard` の指定も不要です。旧 `cardId` の配置を引き継ぎたい場合は、コンポジタを停止してから `layout.json` のキーを実際の `app_id`（例: `foot`）に変更してください。
 

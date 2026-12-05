@@ -9,9 +9,9 @@ int main(int argc, char **argv)
 {
     QCoreApplication app(argc, argv);
     const QStringList args = app.arguments().mid(1);
-    const auto command = args.size() == 1 ? qoc::parseControlCommand(args.first()) : std::nullopt;
-    if (!command) {
-        std::fprintf(stderr, "usage: qml-overlay-ctl {%s}\n", qPrintable(qoc::controlCommandNames().join(u'|')));
+    const auto request = !args.isEmpty() && args.size() <= 2 ? qoc::parseControlRequest(args.join(u' ')) : std::nullopt;
+    if (!request) {
+        std::fprintf(stderr, "usage: qml-overlay-ctl {%s}\n", qPrintable(qoc::controlCommandUsages().join(u'|')));
         return 2;
     }
 
@@ -22,7 +22,7 @@ int main(int argc, char **argv)
         std::fprintf(stderr, "qml-overlay-ctl: cannot connect to %s: %s\n", qPrintable(path), qPrintable(socket.errorString()));
         return 1;
     }
-    socket.write(qoc::controlCommandName(*command).toUtf8() + '\n');
+    socket.write(qoc::controlRequestLine(*request).toUtf8() + '\n');
     socket.flush();
     QByteArray reply;
     while (!reply.contains('\n') && socket.waitForReadyRead(2000))

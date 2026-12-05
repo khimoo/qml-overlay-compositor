@@ -3,6 +3,7 @@
 
 #include "cardgeometry.h"
 #include "controlserver.h"
+#include "managedprocess.h"
 
 #include <LayerShellQt/Window>
 #include <QFileInfo>
@@ -141,12 +142,13 @@ OverlayRuntime *OverlayRuntime::create(QQmlEngine *, QJSEngine *)
 
 bool OverlayRuntime::startControlServer(QString *error)
 {
-    m_control = new ControlServer(m_options.controlSocketPath, [this](qoc::ControlCommand c) { return handleCommand(c); }, this);
+    m_control = new ControlServer(m_options.controlSocketPath, [this](const qoc::ControlRequest &r) { return handleCommand(r); }, this);
     return m_control->listen(error);
 }
 
-QString OverlayRuntime::handleCommand(qoc::ControlCommand command)
+QString OverlayRuntime::handleCommand(const qoc::ControlRequest &request)
 {
+    const qoc::ControlCommand command = request.command;
     switch (command) {
     case qoc::ControlCommand::Toggle:
         toggle();
@@ -171,8 +173,37 @@ QString OverlayRuntime::handleCommand(qoc::ControlCommand command)
         emit focusStepRequested(command == qoc::ControlCommand::FocusNext ? 1 : -1, wasVisible);
         break;
     }
+    case qoc::ControlCommand::Apps:
+        return listApps();
+    case qoc::ControlCommand::ToggleApp:
+        return toggleApp(request.argument);
     }
     return qoc::visibilityReply(m_visible);
+}
+
+QString OverlayRuntime::listApps() const
+{
+    QList<qoc::AppStatus> apps;
+    for (const ManagedProcess *process : m_processes) {
+        if (!process->name().isEmpty())
+            apps.append({process->name(), process->label(), process->isRunning()});
+    }
+    return qoc::appsReply(apps);
+}
+
+QString OverlayRuntime::toggleApp(const QString &name)
+{
+    const auto it = std::find_if(m_processes.cbegin(), m_processes.cend(),
+                                 [&name](const ManagedProcess *process) { return process->name() == name; });
+    if (it == m_processes.cend())
+        return qoc::errorReply(QStringLiteral("no app named '%1'").arg(name));
+    ManagedProcess *process = *it;
+    if (process->isRunning()) {
+        process->stop();
+        return QStringLiteral("stopping");
+    }
+    process->start();
+    return process->lastError().isEmpty() ? QStringLiteral("starting") : qoc::errorReply(process->lastError());
 }
 
 void OverlayRuntime::setVisible(bool visible)

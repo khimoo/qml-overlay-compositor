@@ -17,6 +17,7 @@
 #include <QUrl>
 
 class ControlServer;
+class ManagedProcess;
 
 // One row per connected screen; rows are inserted and removed in place so the overlay window
 // of an unaffected screen survives hotplug of another.
@@ -84,6 +85,9 @@ public:
 
     // Environment for processes that should show up inside the overlay.
     QProcessEnvironment childEnvironment() const;
+    // Every ManagedProcess registers itself; only named ones are visible to `apps` and `toggle-app`.
+    void registerProcess(ManagedProcess *process) { m_processes.append(process); }
+    void unregisterProcess(ManagedProcess *process) { m_processes.removeOne(process); }
 
     Q_INVOKABLE void toggle() { setVisible(!m_visible); }
 
@@ -134,7 +138,9 @@ private:
     qoc::CardKey trackCard(QObject *card);
     void commitFocusCycle();
     void syncFocusCycle();
-    QString handleCommand(qoc::ControlCommand command);
+    QString handleCommand(const qoc::ControlRequest &request);
+    QString listApps() const;
+    QString toggleApp(const QString &name);
     void resetLayout();
     QString reclaim();
     void releaseOverlayFocus();
@@ -154,6 +160,7 @@ private:
     QPointer<QQuickWindow> m_exclusiveFocusWindow;
     OverlayDismissalFilter m_dismissalFilter;
     ControlServer *m_control = nullptr;
+    QList<ManagedProcess *> m_processes;
     qoc::FocusSwitcher m_focusSwitcher;
     QSet<QObject *> m_trackedCards;
     QTimer m_focusCommitTimer;

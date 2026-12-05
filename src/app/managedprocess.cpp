@@ -12,6 +12,7 @@ constexpr int kInitialRestartDelayMs = 1000;
 constexpr int kMaxRestartDelayMs = 30000;
 // A process that ran this long before crashing gets the short delay again.
 constexpr qint64 kStableUptimeMs = 30000;
+constexpr int kKillDelayMs = 3000;
 } // namespace
 
 ManagedProcess::ManagedProcess(QObject *parent)
@@ -20,6 +21,8 @@ ManagedProcess::ManagedProcess(QObject *parent)
 {
     m_restartTimer.setSingleShot(true);
     connect(&m_restartTimer, &QTimer::timeout, this, &ManagedProcess::start);
+    m_killTimer.setSingleShot(true);
+    connect(&m_killTimer, &QTimer::timeout, &m_process, &QProcess::kill);
     connect(&m_process, &QProcess::stateChanged, this, &ManagedProcess::runningChanged);
     connect(&m_process, &QProcess::finished, this, &ManagedProcess::onFinished);
     connect(&m_process, &QProcess::errorOccurred, this, [this](QProcess::ProcessError error) {
@@ -27,11 +30,17 @@ ManagedProcess::ManagedProcess(QObject *parent)
             setLastError(m_process.errorString());
     });
     m_process.setProcessChannelMode(QProcess::ForwardedChannels);
+    if (OverlayRuntime *runtime = OverlayRuntime::instance())
+        runtime->registerProcess(this);
 }
 
 ManagedProcess::~ManagedProcess()
 {
+    if (OverlayRuntime *runtime = OverlayRuntime::instance())
+        runtime->unregisterProcess(this);
     stop();
+    if (isRunning() && !m_process.waitForFinished(kKillDelayMs))
+        m_process.kill();
 }
 
 void ManagedProcess::setCommand(const QStringList &command)
@@ -72,13 +81,14 @@ void ManagedProcess::stop()
     m_restartTimer.stop();
     if (!isRunning())
         return;
+    // Waiting here would freeze the compositor while the app shuts down.
     m_process.terminate();
-    if (!m_process.waitForFinished(3000))
-        m_process.kill();
+    m_killTimer.start(kKillDelayMs);
 }
 
 void ManagedProcess::onFinished(int exitCode, QProcess::ExitStatus status)
 {
+    m_killTimer.stop();
     const bool crashed = status == QProcess::CrashExit || exitCode != 0;
     if (crashed)
         setLastError(QStringLiteral("%1 exited (%2)").arg(m_command.value(0),

@@ -8,11 +8,14 @@
 
 // A child process started with the overlay's Wayland display, optionally restarted when it
 // crashes. A clean exit (status 0) is taken as the user closing the app and is not restarted.
+// A process with a `name` is listed by `qml-overlay-ctl apps` and started or stopped by `toggle-app`.
 class ManagedProcess : public QObject
 {
     Q_OBJECT
     QML_ELEMENT
 
+    Q_PROPERTY(QString name MEMBER m_name NOTIFY nameChanged)
+    Q_PROPERTY(QString label MEMBER m_label NOTIFY labelChanged)
     Q_PROPERTY(QStringList command READ command WRITE setCommand NOTIFY commandChanged)
     Q_PROPERTY(QVariantMap environment READ environment WRITE setEnvironment NOTIFY environmentChanged)
     Q_PROPERTY(bool restartOnCrash MEMBER m_restartOnCrash NOTIFY restartOnCrashChanged)
@@ -23,6 +26,8 @@ public:
     explicit ManagedProcess(QObject *parent = nullptr);
     ~ManagedProcess() override;
 
+    QString name() const { return m_name; }
+    QString label() const { return m_label; }
     QStringList command() const { return m_command; }
     void setCommand(const QStringList &command);
     QVariantMap environment() const { return m_environment; }
@@ -34,6 +39,8 @@ public:
     Q_INVOKABLE void stop();
 
 signals:
+    void nameChanged();
+    void labelChanged();
     void commandChanged();
     void environmentChanged();
     void restartOnCrashChanged();
@@ -44,6 +51,8 @@ private:
     void onFinished(int exitCode, QProcess::ExitStatus status);
     void setLastError(const QString &error);
 
+    QString m_name;
+    QString m_label;
     QStringList m_command;
     QVariantMap m_environment;
     bool m_restartOnCrash = true;
@@ -53,4 +62,5 @@ private:
     QProcess m_process;
     QElapsedTimer m_uptime;
     QTimer m_restartTimer;
+    QTimer m_killTimer;
 };

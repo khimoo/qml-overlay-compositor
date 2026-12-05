@@ -48,8 +48,8 @@ void ControlServer::serve(QLocalSocket *socket)
         if (!socket->canReadLine())
             return;
         const QString line = QString::fromUtf8(socket->readLine());
-        const auto command = qoc::parseControlCommand(line);
-        const QString reply = command ? m_handler(*command)
+        const auto request = qoc::parseControlRequest(line);
+        const QString reply = request ? m_handler(*request)
                                       : qoc::errorReply(QStringLiteral("unknown command '%1'").arg(line.trimmed()));
         socket->write(reply.toUtf8() + '\n');
         socket->disconnectFromServer();

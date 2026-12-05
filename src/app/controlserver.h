@@ -10,7 +10,7 @@ class ControlServer : public QObject
 {
     Q_OBJECT
 public:
-    using Handler = std::function<QString(qoc::ControlCommand)>;
+    using Handler = std::function<QString(const qoc::ControlRequest &)>;
 
     ControlServer(QString path, Handler handler, QObject *parent = nullptr);
 
