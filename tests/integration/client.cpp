@@ -56,7 +56,26 @@ bool checkBufferGlobals()
 
 class Window : public QRasterWindow
 {
+public:
+    QWindow *dialog = nullptr;
+    QWindow *popup = nullptr;
+
 protected:
+    void exposeEvent(QExposeEvent *event) override
+    {
+        QRasterWindow::exposeEvent(event);
+        if (dialog && isExposed()) {
+            QTimer::singleShot(0, dialog, &QWindow::show);
+            dialog = nullptr;
+        }
+    }
+
+    void mousePressEvent(QMouseEvent *) override
+    {
+        if (popup)
+            popup->show();
+    }
+
     void paintEvent(QPaintEvent *) override { QPainter(this).fillRect(QRect(QPoint(), size()), Qt::darkCyan); }
 };
 
@@ -75,6 +94,18 @@ int main(int argc, char **argv)
     Window window;
     window.setTitle(qEnvironmentVariable("QOC_TEST_TITLE", QStringLiteral("qoc-test-client")));
     window.resize(200, 150);
+    Window dialog;
+    Window popup;
+    if (qEnvironmentVariableIsSet("QOC_TEST_TRANSIENTS")) {
+        dialog.setTitle(QStringLiteral("Test dialog"));
+        dialog.setTransientParent(&window);
+        dialog.resize(160, 100);
+        popup.setFlags(Qt::Popup);
+        popup.setTransientParent(&window);
+        popup.setGeometry(40, 40, 100, 80);
+        window.popup = &popup;
+        window.dialog = &dialog;
+    }
     QTimer::singleShot(qEnvironmentVariableIntValue("QOC_TEST_SHOW_DELAY"), &window, &QWindow::show);
     // Also terminate a forked client if the compositor test fails before closing it.
     QTimer::singleShot(20000, &app, &QCoreApplication::quit);

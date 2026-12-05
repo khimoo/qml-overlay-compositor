@@ -32,6 +32,8 @@ FocusScope {
     readonly property bool interacting: movePointer.active || resizeActive
 
     // Set by OverlayShell.
+    property real stackOrder: 0
+    property int transientDepth: 0
     property QtObject shell
     property var placedScreen: null
 
@@ -55,7 +57,7 @@ FocusScope {
     }
 
     function captureInitial() {
-        initialPlacement = { output: output, x: x, y: y, w: width, h: height, z: z };
+        initialPlacement = { output: output, x: x, y: y, w: width, h: height, z: stackOrder };
     }
 
     function applyPlacement(p) {
@@ -64,7 +66,7 @@ FocusScope {
         y = p.y;
         width = p.w;
         height = p.h;
-        z = p.z;
+        stackOrder = p.z;
     }
 
     function save() {
@@ -72,7 +74,7 @@ FocusScope {
             return;
         Overlay.storePlacement(cardId, {
             output: Overlay.outputIdentity(placedScreen),
-            x: Math.round(x), y: Math.round(y), w: Math.round(width), h: Math.round(height), z: z,
+            x: Math.round(x), y: Math.round(y), w: Math.round(width), h: Math.round(height), z: stackOrder,
         });
     }
 
@@ -204,13 +206,24 @@ FocusScope {
         radius: card.radius
         color: "transparent"
         border.width: 1
-        border.color: card.activeFocus || (card.shell && card.shell.topZ === card.z) ? card.accentColor : Qt.rgba(1, 1, 1, 0.12)
+        border.color: card.activeFocus || (card.shell && card.shell.topmostCard(card.parent) === card) ? card.accentColor : Qt.rgba(1, 1, 1, 0.12)
     }
 
     Item {
         id: popupLayer
+        parent: card.shell && card.parent ? card.parent.popupPlane : card
+        x: parent === card ? 0 : card.x
+        y: parent === card ? 0 : card.y
+        z: card.z
+        visible: card.visible && card.parent !== null
+        enabled: card.enabled
+    }
+
+    MouseArea {
         anchors.fill: parent
-        z: 10
+        z: -1
+        acceptedButtons: Qt.AllButtons
+        onWheel: wheel => wheel.accepted = true
     }
 
     // Sees every press on the card without taking it from the client surface underneath.
@@ -222,6 +235,7 @@ FocusScope {
                 if (active && card.shell) {
                     Overlay.useCard(card);
                     card.shell.focusCursor = card;
+                    card.focusForKeyboard();
                     card.raise();
                 }
             }

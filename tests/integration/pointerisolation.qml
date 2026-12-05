@@ -20,6 +20,13 @@ OverlayShell {
         restartOnCrash: false
     }
 
+    ManagedApp {
+        id: transientClient
+        autoStart: false
+        command: ["sh", "-c", "QOC_TEST_TITLE='Dialog parent' QOC_TEST_TRANSIENTS=1 exec \"$QOC_TEST_CLIENT\""]
+        restartOnCrash: false
+    }
+
     TestCase {
         id: suite
         name: "pointerIsolation"
@@ -39,13 +46,66 @@ OverlayShell {
         }
 
         function cleanupTestCase() {
-            if (finished === 2) {
+            if (finished === 4) {
                 console.log("PASS");
                 Qt.exit(0);
             } else {
-                console.error("FAIL: only " + finished + " of 2 pointer isolation cases passed");
+                console.error("FAIL: only " + finished + " of 4 pointer isolation cases passed");
                 Qt.exit(1);
             }
+        }
+
+        function test_clickOverlap() {
+            const embedded = shell.embedded;
+            embedded.output = front.output;
+            shell.placeCard(embedded);
+            embedded.x = front.x;
+            embedded.y = front.y;
+            front.raise();
+            const rearZ = embedded.z;
+            const y = front.y + front.titleBarHeight + 40;
+            mouseClick(front.parent, front.x + 60, y);
+            compare(shell.focusCursor, front);
+            compare(embedded.z, rearZ);
+            ++finished;
+        }
+
+        function test_transientStacking() {
+            transientClient.start();
+            const findCard = title => shell.cards.find(card => card.title === title);
+            tryVerify(() => findCard("Test dialog") && findCard("Dialog parent"));
+            const dialog = findCard("Test dialog");
+            const owner = findCard("Dialog parent");
+            for (const card of [dialog, owner]) {
+                card.output = front.output;
+                shell.placeCard(card);
+            }
+            dialog.applyPlacement({output: front.output, x: 220, y: 160, w: 250, h: 180, z: -10});
+            owner.x = 120;
+            owner.y = 140;
+            front.x = 200;
+            front.y = 140;
+            front.raise();
+            verify(dialog.z > front.z);
+
+            const canvas = front.parent;
+            mouseClick(canvas, owner.x + 20, owner.y + owner.titleBarHeight + 20);
+            compare(shell.focusCursor, owner);
+            verify(dialog.z > owner.z);
+
+            const anchor = owner.popupLayer.children[0];
+            tryVerify(() => anchor.children.length > 0);
+            const popup = anchor.children[0];
+            tryVerify(() => popup.width > 0 && popup.height > 0);
+            const point = popup.mapToItem(canvas, popup.width / 2, popup.height / 2);
+            front.x = point.x - 50;
+            front.y = point.y - 50;
+            front.raise();
+            verify(waitForRendering(canvas));
+            compare(grabImage(canvas).pixel(Math.round(point.x), Math.round(point.y)), Qt.rgba(0, 128 / 255, 128 / 255, 1));
+            mouseMove(canvas, point.x, point.y);
+            tryVerify(() => mouseFocus && mouseFocus.surface === popup.surface);
+            ++finished;
         }
 
         function test_hoverThroughCard_data() {

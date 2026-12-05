@@ -12,6 +12,13 @@ DesktopCard {
     title: toplevel ? (toplevel.title || toplevel.appId || qsTr("Untitled window")) : ""
     readonly property string appId: toplevel ? toplevel.appId : ""
 
+    transientDepth: {
+        let depth = 0;
+        for (let ancestor = toplevel?.parentToplevel; ancestor; ancestor = ancestor.parentToplevel)
+            ++depth;
+        return depth;
+    }
+
     function focusForKeyboard() {
         surfaceItem.forceActiveFocus(Qt.ShortcutFocusReason);
     }

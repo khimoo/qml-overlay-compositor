@@ -21,10 +21,19 @@ OverlayCompositor {
 
     onPersistLayoutChanged: Overlay.persistLayout = persistLayout
 
+    function topmostCard(canvas) {
+        let top = null;
+        for (const card of cards) {
+            if (card.parent === canvas && card.visible && (!top || card.z >= top.z))
+                top = card;
+        }
+        return top;
+    }
+
     function raise(card) {
-        if (card.z === topZ && topZ > 0)
+        if (card.stackOrder === topZ && topZ > 0)
             return;
-        card.z = ++topZ;
+        card.stackOrder = ++topZ;
         card.save();
     }
 
@@ -83,11 +92,17 @@ OverlayCompositor {
 
     function registerCard(card) {
         card.shell = shell;
+        card.stackOrder = card.z;
         card.captureInitial();
         const saved = Overlay.placement(card.cardId);
-        if (saved !== undefined)
+        if (saved !== undefined) {
             card.applyPlacement(saved);
-        topZ = Math.max(topZ, card.z);
+            if (card.transientDepth > 0)
+                card.stackOrder = card.initialPlacement.z;
+        }
+        card.z = Qt.binding(() => card.transientDepth === 0 ? card.stackOrder
+            : card.transientDepth * (topZ + 1) + Math.max(0, card.stackOrder));
+        topZ = Math.max(topZ, card.stackOrder);
         cards.push(card);
         placeCard(card);
         return saved === undefined;
@@ -148,7 +163,7 @@ OverlayCompositor {
             shell.topZ = 0;
             for (const card of shell.cards) {
                 card.applyPlacement(card.initialPlacement);
-                shell.topZ = Math.max(shell.topZ, card.z);
+                shell.topZ = Math.max(shell.topZ, card.stackOrder);
             }
             shell.placeCards();
         }
@@ -265,6 +280,12 @@ OverlayCompositor {
                 Item {
                     id: canvas
                     anchors.fill: parent
+                    readonly property alias popupPlane: popupPlane
+
+                    Item {
+                        id: popupPlane
+                        z: Number.MAX_VALUE
+                    }
                 }
 
                 Component.onCompleted: {
