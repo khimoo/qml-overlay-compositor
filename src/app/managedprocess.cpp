@@ -2,7 +2,6 @@
 #include "managedprocess.h"
 
 #include "overlayruntime.h"
-#include "processtree.h"
 
 #include <QLoggingCategory>
 
@@ -78,11 +77,6 @@ void ManagedProcess::stop()
         m_process.kill();
 }
 
-bool ManagedProcess::ownsPid(qint64 pid) const
-{
-    return isRunning() && qoc::isSameOrDescendant(pid, m_process.processId());
-}
-
 void ManagedProcess::onFinished(int exitCode, QProcess::ExitStatus status)
 {
     const bool crashed = status == QProcess::CrashExit || exitCode != 0;
@@ -103,5 +97,7 @@ void ManagedProcess::setLastError(const QString &error)
     if (m_lastError == error)
         return;
     m_lastError = error;
+    if (!error.isEmpty() && !m_stopping)
+        qCWarning(lcProcess).noquote() << error;
     emit lastErrorChanged();
 }

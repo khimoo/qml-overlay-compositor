@@ -9,6 +9,15 @@
 #include <QJsonObject>
 #include <QSaveFile>
 
+QString qoc::windowCardId(const QString &appId, const QString &title, const QStringList &inUse)
+{
+    const QString base = !appId.isEmpty() ? appId : !title.isEmpty() ? title : QStringLiteral("window");
+    QString id = base;
+    for (qsizetype slot = 2; inUse.contains(id); ++slot)
+        id = base + u'#' + QString::number(slot);
+    return id;
+}
+
 namespace qoc::layoutfile {
 
 namespace {

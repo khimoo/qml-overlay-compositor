@@ -5,8 +5,7 @@ import QtWayland.Compositor
 import QtWayland.Compositor.XdgShell
 import QmlOverlay
 
-// Root object of a shell.qml. Cards (DesktopCard, ManagedApp) declared inside it are shown
-// on the overlay window of their output; one overlay window exists per connected screen.
+// One overlay window per connected screen, hosting the mapped Wayland windows and QML widgets.
 OverlayCompositor {
     id: shell
 
@@ -14,12 +13,6 @@ OverlayCompositor {
 
     property bool persistLayout: true
     property color backdropColor: Qt.rgba(0.04, 0.04, 0.07, 0.55)
-    // Card for toplevels no ManagedApp claims, e.g. dialogs or apps started from a terminal
-    // inside the overlay. Set to null to leave them unmapped.
-    property Component unmanagedCard: Component {
-        ManagedApp {}
-    }
-
     property int topZ: 0
     property list<Item> cards
 
@@ -29,6 +22,7 @@ OverlayCompositor {
         if (card.z === topZ && topZ > 0)
             return;
         card.z = ++topZ;
+        card.save();
     }
 
     function canvasFor(screen) {
@@ -62,49 +56,29 @@ OverlayCompositor {
         topZ = Math.max(topZ, card.z);
         cards.push(card);
         placeCard(card);
+        return saved === undefined;
     }
 
-    function adoptToplevel(toplevel, xdgSurface) {
-        const pid = xdgSurface.surface.client.processId;
-        for (const card of cards) {
-            if (card.claimToplevel && card.claimToplevel(xdgSurface, pid))
-                return;
-        }
-        // app_id arrives after the toplevel is created; give appId-based claims one more try.
-        toplevel.appIdChanged.connect(function retry() {
-            toplevel.appIdChanged.disconnect(retry);
-            if (!xdgSurface.surface || cards.some(c => c.xdgSurface === xdgSurface))
-                return;
-            for (const card of cards) {
-                if (card.claimToplevel && card.claimToplevel(xdgSurface, pid))
-                    return;
-            }
-            showUnmanaged(xdgSurface);
-        });
-        Qt.callLater(function () {
-            if (toplevel.appId === "" && xdgSurface.surface && !cards.some(c => c.xdgSurface === xdgSurface))
-                showUnmanaged(xdgSurface);
-        });
-    }
-
-    function showUnmanaged(xdgSurface) {
-        if (!unmanagedCard)
-            return;
+    function addWindowCard(toplevel, xdgSurface) {
         const offset = 40 * (cards.length % 8);
-        // The QObject parent keeps the card alive across output hotplug; the visual parent is
-        // set up front only to avoid Qt warning about an item outside any scene.
-        const card = unmanagedCard.createObject(shell, {
+        // Keep ownership with the shell when the visual parent changes across outputs.
+        const card = toplevelCard.createObject(shell, {
             parent: canvasFor(Overlay.resolveScreen(undefined)),
-            ephemeral: true,
-            x: 120 + offset, y: 120 + offset, width: 720, height: 480,
+            toplevel: toplevel, xdgSurface: xdgSurface,
+            cardId: Overlay.windowCardId(toplevel.appId, toplevel.title, cards.map(c => c.cardId)),
+            x: 120 + offset, y: 120 + offset, width: 720, height: 480, z: topZ + 1,
         });
-        registerCard(card);
-        card.claimToplevel(xdgSurface, -1);
-        raise(card);
+        if (registerCard(card))
+            card.save();
+        card.showSurface();
+        return card;
     }
 
-    function forgetCard(card) {
+    function removeWindowCard(card) {
         cards = cards.filter(c => c !== card);
+        card.placedScreen = null;
+        card.parent = null;
+        card.destroy();
     }
 
     Component.onCompleted: {
@@ -118,8 +92,11 @@ OverlayCompositor {
     Connections {
         target: Overlay
         function onResetLayoutRequested() {
-            for (const card of shell.cards)
-                card.resetToInitial();
+            shell.topZ = 0;
+            for (const card of shell.cards) {
+                card.applyPlacement(card.initialPlacement);
+                shell.topZ = Math.max(shell.topZ, card.z);
+            }
             shell.placeCards();
         }
         function onReclaimRequested() {
@@ -139,7 +116,60 @@ OverlayCompositor {
     }
 
     XdgShell {
-        onToplevelCreated: (toplevel, xdgSurface) => shell.adoptToplevel(toplevel, xdgSurface)
+        onToplevelCreated: (toplevel, xdgSurface) => windowMapping.createObject(shell, {
+            toplevel: toplevel, xdgSurface: xdgSurface,
+        })
+    }
+
+    Component {
+        id: windowMapping
+        QtObject {
+            id: mapping
+            required property XdgToplevel toplevel
+            required property XdgSurface xdgSurface
+            readonly property WaylandSurface surface: xdgSurface ? xdgSurface.surface : null
+            property Item card: null
+            property bool finished: false
+
+            function sync() {
+                // app_id and title can arrive after toplevelCreated but before the first buffer.
+                if (toplevel && surface && surface.hasContent) {
+                    if (!card)
+                        card = shell.addWindowCard(toplevel, xdgSurface);
+                } else {
+                    unmap();
+                }
+            }
+
+            function unmap() {
+                if (card) {
+                    shell.removeWindowCard(card);
+                    card = null;
+                }
+            }
+
+            function finish() {
+                if (finished)
+                    return;
+                finished = true;
+                unmap();
+                destroy();
+            }
+
+            property Connections surfaceEvents: Connections {
+                target: mapping.surface
+                enabled: !mapping.finished
+                function onHasContentChanged() { mapping.sync() }
+                function onSurfaceDestroyed() { mapping.finish() }
+            }
+            onToplevelChanged: if (toplevel === null) finish()
+            Component.onCompleted: sync()
+        }
+    }
+
+    Component {
+        id: toplevelCard
+        ToplevelCard {}
     }
 
     // Asking for server-side decorations makes clients drop their own title bars; the

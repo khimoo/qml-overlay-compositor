@@ -7,6 +7,7 @@ import QmlOverlay
 OverlayShell {
     id: shell
     persistLayout: false
+    readonly property Item embedded: cards.find(c => c.cardId === "org.example.QocClient") ?? null
 
     DesktopCard {
         id: card
@@ -24,9 +25,6 @@ OverlayShell {
     }
 
     ManagedApp {
-        id: embedded
-        output: "LEFT-1"
-        x: 450; y: 100; width: 300; height: 200
         command: ["sh", "-c", "exec \"$QOC_TEST_CLIENT\""]
         restartOnCrash: false
     }
@@ -34,7 +32,8 @@ OverlayShell {
     TestCase {
         id: suite
         name: "dismissal"
-        when: card.parent !== null && embedded.xdgSurface !== null && shell.canvasFor(Overlay.resolveScreen("BELOW-1")) !== null
+        when: card.parent !== null && shell.embedded !== null && shell.embedded.parent !== null
+              && shell.canvasFor(Overlay.resolveScreen("BELOW-1")) !== null
 
         property int finished: 0
         readonly property string emergencyChord: "Ctrl+Shift+F12"
@@ -46,6 +45,10 @@ OverlayShell {
 
         function initTestCase() {
             compare(Overlay.emergencyShortcut, "");
+            shell.embedded.x = 450;
+            shell.embedded.y = 100;
+            shell.embedded.width = 300;
+            shell.embedded.height = 200;
         }
 
         function init() {
@@ -170,7 +173,7 @@ OverlayShell {
             mouseClick(primary, 490, 165);
             const window = primary.Window.window;
             verify(window.activeFocusItem !== null);
-            tryCompare(window.activeFocusItem, "shellSurface", embedded.xdgSurface);
+            tryCompare(window.activeFocusItem, "shellSurface", shell.embedded.xdgSurface);
             keyClick(Qt.Key_Escape);
             compare(Overlay.visible, true);
             const hits = emergencyShortcutHits;

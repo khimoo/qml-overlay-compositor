@@ -6,6 +6,7 @@
 #include <QMap>
 #include <QProcessEnvironment>
 #include <QString>
+#include <QStringList>
 
 namespace qoc {
 
@@ -22,6 +23,9 @@ struct CardPlacement {
 
 // Card id -> placement. Ordered so the file diffs cleanly between saves.
 using Layout = QMap<QString, CardPlacement>;
+
+// Take the lowest free slot; never renumber existing cards when one closes.
+QString windowCardId(const QString &appId, const QString &title, const QStringList &inUse);
 
 namespace layoutfile {
 

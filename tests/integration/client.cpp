@@ -3,6 +3,7 @@
 #include <QGuiApplication>
 #include <QPainter>
 #include <QRasterWindow>
+#include <QTimer>
 
 #include <wayland-client.h>
 
@@ -70,9 +71,12 @@ int main(int argc, char **argv)
     if (qEnvironmentVariableIsSet("QOC_TEST_NO_DMABUF") && !checkBufferGlobals())
         return 1;
     QGuiApplication app(argc, argv);
+    app.setDesktopFileName(QStringLiteral("org.example.QocClient"));
     Window window;
-    window.setTitle(QStringLiteral("qoc-test-client"));
+    window.setTitle(qEnvironmentVariable("QOC_TEST_TITLE", QStringLiteral("qoc-test-client")));
     window.resize(200, 150);
-    window.show();
+    QTimer::singleShot(qEnvironmentVariableIntValue("QOC_TEST_SHOW_DELAY"), &window, &QWindow::show);
+    // Also terminate a forked client if the compositor test fails before closing it.
+    QTimer::singleShot(20000, &app, &QCoreApplication::quit);
     return app.exec();
 }

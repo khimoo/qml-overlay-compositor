@@ -39,6 +39,7 @@ qt_add_qml_module(qml-overlay-compositor
         qml/DesktopCard.qml
         qml/ManagedApp.qml
         qml/OverlayShell.qml
+        qml/ToplevelCard.qml
     DEPENDENCIES
         QtQuick
         QtWayland.Compositor

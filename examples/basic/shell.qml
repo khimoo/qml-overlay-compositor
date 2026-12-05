@@ -6,14 +6,8 @@ import QmlOverlay
 OverlayShell {
     persistLayout: true
 
-    ManagedApp {
-        cardId: "terminal"
-        command: ["foot"]
-        x: 80
-        y: 80
-        width: 820
-        height: 520
-    }
+    // Starts foot; the window is added automatically when it appears.
+    ManagedApp { command: ["foot"] }
 
     DesktopCard {
         cardId: "memo"

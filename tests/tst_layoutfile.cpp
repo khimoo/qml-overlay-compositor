@@ -17,7 +17,8 @@ class TestLayoutFile : public QObject
         return {
             {QStringLiteral("notes"), {.output = {.manufacturer = "Dell", .model = "U2720Q", .serial = "ABC", .port = "DP-1"},
                                        .x = 10, .y = 20, .w = 300, .h = 200, .z = 3}},
-            {QStringLiteral("mail"), {.output = {.port = "HDMI-A-1"}, .x = -5, .y = 0, .w = 800, .h = 600, .z = 1}},
+            {QStringLiteral("org.mozilla.Thunderbird"), {.output = {.port = "HDMI-A-1"}, .x = -5, .y = 0, .w = 800, .h = 600, .z = 1}},
+            {QStringLiteral("org.mozilla.Thunderbird#2"), {.output = {.port = "DP-1"}, .x = 12, .y = 34, .w = 640, .h = 480, .z = 5}},
         };
     }
 
@@ -51,7 +52,7 @@ private slots:
         QVERIFY(layoutfile::save(path, sample()));
         QFile::setPermissions(dir.path(), QFileDevice::ReadOwner | QFileDevice::ExeOwner);
         Layout changed = sample();
-        changed.remove("mail");
+        changed.remove("org.mozilla.Thunderbird");
         QString error;
         const bool saved = layoutfile::save(path, changed, &error);
         QFile::setPermissions(dir.path(), QFileDevice::ReadOwner | QFileDevice::WriteOwner | QFileDevice::ExeOwner);
@@ -100,6 +101,22 @@ private slots:
     void unknownVersionIsRejected()
     {
         QVERIFY(!layoutfile::parse(R"({"version":2,"cards":{}})"));
+    }
+
+    void windowKeysPreferAppIdAndFallBackOnlyWhenEmpty()
+    {
+        QCOMPARE(windowCardId("discord", "Friends", {}), "discord");
+        QCOMPARE(windowCardId("discord", "New title", {}), "discord");
+        QCOMPARE(windowCardId({}, "メモ", {}), "メモ");
+        QCOMPARE(windowCardId({}, {}, {}), "window");
+    }
+
+    void windowKeysSkipInUseIdsAndReuseReleasedSlots()
+    {
+        QCOMPARE(windowCardId("discord", {}, {"discord"}), "discord#2");
+        QCOMPARE(windowCardId("discord", {}, {"discord#2", "discord"}), "discord#3");
+        QCOMPARE(windowCardId("discord", {}, {"discord#2"}), "discord");
+        QCOMPARE(windowCardId({}, "メモ", {"メモ", "メモ#3"}), "メモ#2");
     }
 
     void defaultPathFollowsXdgStateHome()

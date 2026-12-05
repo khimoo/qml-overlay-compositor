@@ -252,6 +252,11 @@ QVariant OverlayRuntime::placement(const QString &cardId) const
     };
 }
 
+QString OverlayRuntime::windowCardId(const QString &appId, const QString &title, const QStringList &inUse) const
+{
+    return qoc::windowCardId(appId, title, inUse);
+}
+
 void OverlayRuntime::storePlacement(const QString &cardId, const QVariantMap &placement)
 {
     if (!m_persistLayout || cardId.isEmpty())

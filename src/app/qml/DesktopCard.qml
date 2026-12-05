@@ -52,7 +52,7 @@ Item {
     }
 
     function captureInitial() {
-        initialPlacement = { output: output, x: x, y: y, w: width, h: height };
+        initialPlacement = { output: output, x: x, y: y, w: width, h: height, z: z };
     }
 
     function applyPlacement(p) {
@@ -62,15 +62,6 @@ Item {
         width = p.w;
         height = p.h;
         z = p.z;
-    }
-
-    function resetToInitial() {
-        const p = initialPlacement;
-        output = p.output;
-        x = p.x;
-        y = p.y;
-        width = p.w;
-        height = p.h;
     }
 
     function save() {
@@ -115,7 +106,6 @@ Item {
         resizing(body.width, body.height);
     }
 
-    onZChanged: save()
     onInteractingChanged: Overlay.setCardInteracting(card, interacting)
 
     Connections {

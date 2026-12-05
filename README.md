@@ -10,7 +10,7 @@ Niri などの Wayland コンポジタの上に、キー 1 回で開閉できる
 | 層 | 中身 | 場所 |
 |---|---|---|
 | Layer 1 | C++20 / Qt 6 のエンジン。オーバーレイウィンドウ、入れ子コンポジタ、IME 中継、クリップボード同期、IPC | `src/app`, `src/core`, `src/ctl` |
-| Layer 2〜3 | QML 部品。`OverlayShell`, `DesktopCard`, `ManagedApp` | `src/app/qml` |
+| Layer 2〜3 | QML 部品。`OverlayShell`（自動配置）、`DesktopCard`（カード枠）、`ManagedApp`（起動専用） | `src/app/qml` |
 | Layer 4〜5 | ユーザーの `shell.qml` | `~/.config/qml-overlay-compositor/shell.qml` |
 
 `src/core` は Wayland に依存しない純粋なロジック（`layout.json` の読み書き、出力の同定、カードのドラッグ先と回収先の計算、オーバーレイを閉じる判定、IPC プロトコル、リサイズ間引き、text-input-v3 の状態遷移、クリップボードのループ防止）で、単体テストはここを対象にしています。
@@ -78,12 +78,8 @@ OverlayShell {
     // Component.onCompleted: Overlay.emergencyShortcut = "Ctrl+Shift+F12"
 
     ManagedApp {
-        cardId: "mail"
         command: ["thunderbird"]
-        appId: "thunderbird"      // pid で見つからないときに app_id で取り込む
         restartOnCrash: true
-        output: "DP-1"            // 省略するとプライマリ画面
-        x: 80; y: 80; width: 1000; height: 700
     }
 
     DesktopCard {
@@ -98,8 +94,9 @@ OverlayShell {
 `Overlay.emergencyShortcut` を設定すると、オーバーレイのウィンドウがキー入力を受け取っている間は、カード内にフォーカスがあってもそのキーで閉じられます。Qt の `PortableText` 形式で、同時に押す 1 組だけを指定します。空文字列で無効になります。Niri など外側のコンポジタに奪われない組み合わせを選んでください。
 
 `DesktopCard` は任意の QML を中に置けるカード枠です。タイトルバーのドラッグで移動、縁のドラッグでリサイズ、クリックで最前面に来ます。ドラッグ中にポインタが隣の画面に入ると、カードはその画面へ移ります。
-`ManagedApp` は `command` を内側の `WAYLAND_DISPLAY` で起動し、その子孫プロセスが開いた最初のウィンドウをカードに入れます。リサイズ中の configure は既定で 50 ms に 1 回に間引きます（`configureInterval`）。
-どの `ManagedApp` にも属さないウィンドウ（ダイアログや、内側のターミナルから起動したアプリ）は、`OverlayShell.unmanagedCard` のカードで表示されます。
+`ManagedApp` は `command` を内側の `WAYLAND_DISPLAY` で起動するだけです。`OverlayShell` は起動元に関係なく、内側の `xdg-shell` に実際に表示されたトップレベルウィンドウごとに 1 枚のカードを並べます。ウィンドウを閉じるとカードは消えます。リサイズ中の configure は既定で 50 ms に 1 回に間引きます。
+
+旧設定から移行する場合は、`ManagedApp` から `cardId`、`appId`、`output`、座標・サイズなどカード用のプロパティを取り除いてください。`OverlayShell.unmanagedCard` の指定も不要です。旧 `cardId` の配置を引き継ぎたい場合は、コンポジタを停止してから `layout.json` のキーを実際の `app_id`（例: `foot`）に変更してください。
 
 ## layout.json
 
@@ -109,19 +106,20 @@ OverlayShell {
 {
     "version": 1,
     "cards": {
-        "memo": {
+        "foot": {
             "output": { "manufacturer": "Dell Inc.", "model": "U2720Q", "serial": "", "port": "DP-1" },
-            "x": 1120, "y": 80, "w": 320, "h": 260, "z": 4
+            "x": 80, "y": 80, "w": 820, "h": 520, "z": 4
         }
     }
 }
 ```
 
-- キーは `cardId` です。`cardId` のないカードは保存しません。
+- ウィンドウのキーは、最初に表示された時点の `app_id` です。空の場合に限りタイトルを使い、両方空なら `window` を使います。使用中のキーと重複する場合は `foot#2`、`foot#3` のように最小の空き番号を使います。すでに表示中のカードは、別のカードが閉じても番号を変えません。同じアプリの複数ウィンドウを開き直すと、その表示順に空いている配置を割り当てます。
+- QML ウィジェットは設定の `cardId` がキーです。`cardId` を省略したウィジェットは保存しません。
 - `x`, `y` はその出力の左上からの位置、`w`, `h` はカード全体（タイトルバー込み）の大きさ、`z` は重なり順です。
 - `output` は文字列（ポート名）でも書けます。
-- `layout.json` に値があるカードはそれを使い、なければ `shell.qml` の値を使います。`reset-layout` で `layout.json` を空にし、全カードを `shell.qml` の値に戻します。
-- `persistLayout: false` にすると読み書きをせず、常に `shell.qml` の値で配置します。
+- 保存がなければ、ウィンドウはプライマリ画面に少しずつずらして並び、QML ウィジェットは `shell.qml` の値で配置します。`reset-layout` は保存を消してカードを初期配置に戻します。
+- `persistLayout: false` にすると、保存済みの配置を適用せず、変更も保存しません。
 - 書き込みは一時ファイルへの書き出しとリネームで行うので、途中で落ちても壊れたファイルは残りません。読めないファイルは `layout.json.corrupt-<日時>` に退避してから空の状態で始めます。
 
 ## 既知の制約

@@ -7,7 +7,6 @@ add_library(qoc_core STATIC
     dismissalpolicy.cpp
     layoutfile.cpp
     outputidentity.cpp
-    processtree.cpp
     resizethrottle.cpp
     textinputv3.cpp
 )

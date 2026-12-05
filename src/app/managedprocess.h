@@ -32,8 +32,6 @@ public:
 
     Q_INVOKABLE void start();
     Q_INVOKABLE void stop();
-    // True when a Wayland client with this pid belongs to the process (or one it spawned).
-    Q_INVOKABLE bool ownsPid(qint64 pid) const;
 
 signals:
     void commandChanged();

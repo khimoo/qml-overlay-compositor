@@ -96,6 +96,7 @@ public:
     // {output, x, y, w, h, z} saved for the card, or undefined.
     Q_INVOKABLE QVariant placement(const QString &cardId) const;
     Q_INVOKABLE void storePlacement(const QString &cardId, const QVariantMap &placement);
+    Q_INVOKABLE QString windowCardId(const QString &appId, const QString &title, const QStringList &inUse) const;
 
     // {screen, x, y} for a card dragged on `current` with the pointer at `global`; see qoc::dragCard.
     Q_INVOKABLE QVariantMap dragCard(QScreen *current, QPointF global, QPointF grabOffset, QSizeF card,
