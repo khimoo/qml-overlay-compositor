@@ -51,6 +51,7 @@ class OverlayRuntime : public QObject
     Q_PROPERTY(bool visible READ isVisible WRITE setVisible NOTIFY visibleChanged)
     Q_PROPERTY(bool persistLayout READ persistLayout WRITE setPersistLayout NOTIFY persistLayoutChanged)
     Q_PROPERTY(QString emergencyShortcut READ emergencyShortcut WRITE setEmergencyShortcut NOTIFY emergencyShortcutChanged)
+    Q_PROPERTY(QString defaultFocusAppId READ defaultFocusAppId WRITE setDefaultFocusAppId NOTIFY defaultFocusAppIdChanged)
     Q_PROPERTY(QString socketName READ socketName CONSTANT)
     Q_PROPERTY(QString outerWaylandDisplay READ outerWaylandDisplay CONSTANT)
     Q_PROPERTY(QUrl configUrl READ configUrl CONSTANT)
@@ -72,6 +73,8 @@ public:
     QString emergencyShortcut() const { return m_emergencyShortcut; }
     void setEmergencyShortcut(const QString &shortcut);
     std::optional<QKeyCombination> emergencyKey() const { return m_emergencyKey; }
+    QString defaultFocusAppId() const { return m_defaultFocusAppId; }
+    void setDefaultFocusAppId(const QString &appId);
     QString socketName() const { return m_options.socketName; }
     QString outerWaylandDisplay() const { return m_options.outerWaylandDisplay; }
     QUrl configUrl() const { return m_options.configUrl; }
@@ -84,6 +87,8 @@ public:
 
     // Turns a window into a full-screen layer-shell overlay on `screen`. Call before it is shown.
     Q_INVOKABLE void configureOverlayWindow(QQuickWindow *window, QScreen *screen, QQuickItem *canvas);
+    Q_INVOKABLE void focusOverlayWindow(QQuickWindow *window);
+    void releaseOverlayFocusUnless(QQuickWindow *window);
     Q_INVOKABLE void setCardInteracting(QQuickItem *card, bool active);
     // The screen `window` was configured for, or null for other windows.
     QScreen *overlayScreen(const QWindow *window) const { return m_overlayScreens.value(window); }
@@ -109,6 +114,8 @@ signals:
     void visibleChanged();
     void persistLayoutChanged();
     void emergencyShortcutChanged();
+    void defaultFocusAppIdChanged();
+    void focusStepRequested(int direction, bool wasVisible);
     void resetLayoutRequested();
     // Handled synchronously by OverlayShell, which moves its cards with reclaimPlacement().
     void reclaimRequested();
@@ -117,18 +124,21 @@ private:
     QString handleCommand(qoc::ControlCommand command);
     void resetLayout();
     QString reclaim();
+    void releaseOverlayFocus();
     void saveNow();
 
     RuntimeOptions m_options;
     bool m_visible;
     bool m_persistLayout = true;
     QString m_emergencyShortcut;
+    QString m_defaultFocusAppId;
     std::optional<QKeyCombination> m_emergencyKey;
     qoc::Layout m_layout;
     QTimer m_saveTimer;
     ScreenModel m_screens;
     // QWindow::screen() is not used: Qt reassigns it from the window geometry on some platforms.
     QHash<const QWindow *, QPointer<QScreen>> m_overlayScreens;
+    QPointer<QQuickWindow> m_exclusiveFocusWindow;
     OverlayDismissalFilter m_dismissalFilter;
     ControlServer *m_control = nullptr;
 };

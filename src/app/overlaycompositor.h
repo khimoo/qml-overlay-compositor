@@ -25,6 +25,7 @@ public:
     QQmlListProperty<QObject> data() { return QQmlListProperty<QObject>(this, &m_objects); }
 
     void create() override;
+    Q_INVOKABLE void clearClientKeyboardFocus();
 
 protected:
     void retainedSelectionReceived(QMimeData *mimeData) override;

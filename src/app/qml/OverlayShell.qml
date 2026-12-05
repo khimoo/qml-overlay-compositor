@@ -15,6 +15,8 @@ OverlayCompositor {
     property color backdropColor: Qt.rgba(0.04, 0.04, 0.07, 0.55)
     property int topZ: 0
     property list<Item> cards
+    // Remember the selection even while the host compositor is changing the active window.
+    property Item focusCursor: null
 
     onPersistLayoutChanged: Overlay.persistLayout = persistLayout
 
@@ -23,6 +25,38 @@ OverlayCompositor {
             return;
         card.z = ++topZ;
         card.save();
+    }
+
+    function focusableCards() {
+        // Keep registration order: raising a card must not change the next/previous targets.
+        return cards.filter(card => card.placedScreen && card.visible && card.enabled);
+    }
+
+    function focusCard(card) {
+        focusCursor = card;
+        raise(card);
+        card.focusForKeyboard();
+        Overlay.focusOverlayWindow(card.Window.window);
+    }
+
+    function focusDefaultCard() {
+        if (!Overlay.visible || focusCursor || Overlay.defaultFocusAppId === "")
+            return;
+        const card = focusableCards().find(c => c.appId === Overlay.defaultFocusAppId);
+        if (card)
+            focusCard(card);
+    }
+
+    function stepFocus(direction, wasVisible) {
+        const candidates = focusableCards();
+        if (candidates.length === 0)
+            return;
+        let current = wasVisible ? candidates.indexOf(focusCursor) : -1;
+        if (wasVisible && current < 0)
+            current = candidates.findIndex(c => c.activeFocus);
+        const start = direction > 0 ? 0 : candidates.length - 1;
+        const next = current < 0 ? start : (current + direction + candidates.length) % candidates.length;
+        focusCard(candidates[next]);
     }
 
     function canvasFor(screen) {
@@ -70,11 +104,15 @@ OverlayCompositor {
         });
         if (registerCard(card))
             card.save();
-        card.showSurface();
+        card.sendCurrentSize();
+        if (!focusCursor && card.placedScreen)
+            card.focusForKeyboard();
         return card;
     }
 
     function removeWindowCard(card) {
+        if (focusCursor === card)
+            focusCursor = null;
         cards = cards.filter(c => c !== card);
         card.placedScreen = null;
         card.parent = null;
@@ -91,6 +129,19 @@ OverlayCompositor {
 
     Connections {
         target: Overlay
+        function onVisibleChanged() {
+            if (Overlay.visible) {
+                // Allow the overlay windows to become visible. An IPC focus step can select
+                // a card first, in which case focusDefaultCard leaves it alone.
+                Qt.callLater(shell.focusDefaultCard);
+            } else {
+                shell.focusCursor = null;
+                shell.clearClientKeyboardFocus();
+            }
+        }
+        function onFocusStepRequested(direction, wasVisible) {
+            shell.stepFocus(direction, wasVisible);
+        }
         function onResetLayoutRequested() {
             shell.topZ = 0;
             for (const card of shell.cards) {

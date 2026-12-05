@@ -39,8 +39,18 @@ set_tests_properties(integration_crossoutput PROPERTIES
     ENVIRONMENT "QT_QPA_PLATFORM=offscreen:configfile=${CMAKE_CURRENT_SOURCE_DIR}/integration/twoscreens.json;QT_QUICK_BACKEND=software;QT_FORCE_STDERR_LOGGING=1;XDG_RUNTIME_DIR=${CMAKE_CURRENT_BINARY_DIR}/runtime-crossoutput;XDG_STATE_HOME=${CMAKE_CURRENT_BINARY_DIR}/state-crossoutput"
     FIXTURES_REQUIRED runtime_dir)
 add_test(NAME integration_runtime_dir
-    COMMAND sh -c "mkdir -p runtime runtime-crossoutput runtime-dismissal && chmod 700 runtime runtime-crossoutput runtime-dismissal")
+    COMMAND sh -c "mkdir -p runtime runtime-crossoutput runtime-dismissal runtime-focus && chmod 700 runtime runtime-crossoutput runtime-dismissal runtime-focus")
 set_tests_properties(integration_runtime_dir PROPERTIES FIXTURES_SETUP runtime_dir)
+
+add_test(NAME integration_focus
+    COMMAND ${CMAKE_COMMAND} -E env --unset=QT_WAYLAND_HARDWARE_INTEGRATION
+            --unset=QT_WAYLAND_CLIENT_BUFFER_INTEGRATION
+            $<TARGET_FILE:qml-overlay-compositor> --socket-name qoc-focus
+            --config ${CMAKE_CURRENT_SOURCE_DIR}/integration/focus.qml)
+set_tests_properties(integration_focus PROPERTIES
+    TIMEOUT 30
+    ENVIRONMENT "QT_QPA_PLATFORM=offscreen:configfile=${CMAKE_CURRENT_SOURCE_DIR}/integration/twoscreens.json;QT_QUICK_BACKEND=software;QT_FORCE_STDERR_LOGGING=1;XDG_RUNTIME_DIR=${CMAKE_CURRENT_BINARY_DIR}/runtime-focus;XDG_STATE_HOME=${CMAKE_CURRENT_BINARY_DIR}/state-focus;QOC_TEST_CLIENT=$<TARGET_FILE:qoc_test_client>;QOC_TEST_CTL=$<TARGET_FILE:qml-overlay-ctl>"
+    FIXTURES_REQUIRED runtime_dir)
 
 add_test(NAME integration_dismissal
     COMMAND qml-overlay-compositor --show --socket-name qoc-dismissal

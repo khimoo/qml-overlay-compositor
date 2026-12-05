@@ -84,6 +84,8 @@ bool OverlayDismissalFilter::handleMouse(QQuickWindow *window, QQuickItem *canva
     const QPointF position = event.position();
     if (type == QEvent::MouseButtonPress) {
         cancelClick();
+        if (canvas)
+            m_runtime.releaseOverlayFocusUnless(window);
         if (canvas && event.button() == Qt::LeftButton && event.buttons() == Qt::LeftButton) {
             m_click.press(position, onBackground(*canvas, position), !m_interactingCards.isEmpty());
             if (m_click.pending()) {

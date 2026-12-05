@@ -17,7 +17,8 @@ private slots:
             QVERIFY2(command, qPrintable(name));
             QCOMPARE(controlCommandName(*command), name);
         }
-        QCOMPARE(controlCommandNames(), (QStringList{"toggle", "show", "hide", "status", "reset-layout", "reclaim"}));
+        QCOMPARE(controlCommandNames(), (QStringList{"toggle", "show", "hide", "status", "reset-layout", "reclaim",
+                                                     "focus-next", "focus-prev"}));
     }
 
     void lineEndingsAndSpacesAreIgnored()
@@ -25,6 +26,8 @@ private slots:
         QCOMPARE(parseControlCommand(u"toggle\n"), ControlCommand::Toggle);
         QCOMPARE(parseControlCommand(u"  reset-layout\r\n"), ControlCommand::ResetLayout);
         QCOMPARE(parseControlCommand(u"reclaim\n"), ControlCommand::Reclaim);
+        QCOMPARE(parseControlCommand(u"focus-next\n"), ControlCommand::FocusNext);
+        QCOMPARE(parseControlCommand(u"focus-prev\r\n"), ControlCommand::FocusPrev);
     }
 
     void unknownOrPartialCommandsAreRejected()

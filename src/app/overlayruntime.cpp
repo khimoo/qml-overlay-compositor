@@ -5,10 +5,13 @@
 #include "controlserver.h"
 
 #include <LayerShellQt/Window>
+#include <QFileInfo>
 #include <QGuiApplication>
+#include <QJsonDocument>
 #include <QJsonObject>
 #include <QJsonValue>
 #include <QKeySequence>
+#include <QLocalSocket>
 #include <QLoggingCategory>
 #include <QWindow>
 
@@ -34,6 +37,26 @@ QScreen *reclaimTarget()
         return primary;
     const QList<QScreen *> screens = QGuiApplication::screens();
     return screens.isEmpty() ? nullptr : screens.first();
+}
+
+void focusNiriOutput(const QScreen &screen, const QString &display)
+{
+    constexpr int timeoutMs = 50;
+    const QString path = qEnvironmentVariable("NIRI_SOCKET");
+    // Do not send actions to a parent Niri when running under a different nested compositor.
+    if (display.isEmpty() || !QFileInfo(path).fileName().startsWith(
+            QStringLiteral("niri.") + QFileInfo(display).fileName() + u'.'))
+        return;
+    const QJsonObject request{{QStringLiteral("Action"), QJsonObject{
+        {QStringLiteral("FocusMonitor"), QJsonObject{{QStringLiteral("output"), screen.name()}}},
+    }}};
+    QLocalSocket socket;
+    socket.connectToServer(path);
+    if (socket.state() != QLocalSocket::ConnectedState && !socket.waitForConnected(timeoutMs))
+        return;
+    socket.write(QJsonDocument(request).toJson(QJsonDocument::Compact) + '\n');
+    if (socket.bytesToWrite() == 0 || socket.waitForBytesWritten(timeoutMs))
+        socket.waitForReadyRead(timeoutMs);
 }
 } // namespace
 
@@ -137,6 +160,13 @@ QString OverlayRuntime::handleCommand(qoc::ControlCommand command)
         break;
     case qoc::ControlCommand::Reclaim:
         return reclaim();
+    case qoc::ControlCommand::FocusNext:
+    case qoc::ControlCommand::FocusPrev: {
+        const bool wasVisible = m_visible;
+        setVisible(true);
+        emit focusStepRequested(command == qoc::ControlCommand::FocusNext ? 1 : -1, wasVisible);
+        break;
+    }
     }
     return qoc::visibilityReply(m_visible);
 }
@@ -146,6 +176,8 @@ void OverlayRuntime::setVisible(bool visible)
     if (m_visible == visible)
         return;
     m_visible = visible;
+    if (!m_visible)
+        releaseOverlayFocus();
     emit visibleChanged();
 }
 
@@ -173,6 +205,14 @@ void OverlayRuntime::setEmergencyShortcut(const QString &shortcut)
             qCWarning(lcRuntime) << "ignoring emergencyShortcut (expected a single key combination):" << text;
     }
     emit emergencyShortcutChanged();
+}
+
+void OverlayRuntime::setDefaultFocusAppId(const QString &appId)
+{
+    if (m_defaultFocusAppId == appId)
+        return;
+    m_defaultFocusAppId = appId;
+    emit defaultFocusAppIdChanged();
 }
 
 QProcessEnvironment OverlayRuntime::childEnvironment() const
@@ -211,6 +251,44 @@ void OverlayRuntime::configureOverlayWindow(QQuickWindow *window, QScreen *scree
     layer->setKeyboardInteractivity(LayerShellQt::Window::KeyboardInteractivityOnDemand);
     layer->setScope(QStringLiteral("qml-overlay-compositor"));
     layer->setScreen(screen);
+}
+
+void OverlayRuntime::focusOverlayWindow(QQuickWindow *window)
+{
+    QScreen *screen = overlayScreen(window);
+    if (!m_visible || !screen)
+        return;
+    if (!QGuiApplication::platformName().startsWith(QLatin1StringView("wayland"))) {
+        window->requestActivate();
+        return;
+    }
+    // IPC has no input serial for xdg-activation. Give only the target layer surface
+    // exclusive keyboard interactivity and submit that change with the next frame.
+    const bool newTarget = m_exclusiveFocusWindow != window;
+    if (newTarget) {
+        releaseOverlayFocus();
+        m_exclusiveFocusWindow = window;
+        LayerShellQt::Window::get(window)->setKeyboardInteractivity(LayerShellQt::Window::KeyboardInteractivityExclusive);
+        window->update();
+    }
+    // Niri only checks layer surfaces on the focused output.
+    if (newTarget || !window->isActive())
+        focusNiriOutput(*screen, m_options.outerWaylandDisplay);
+}
+
+void OverlayRuntime::releaseOverlayFocus()
+{
+    if (!m_exclusiveFocusWindow)
+        return;
+    LayerShellQt::Window::get(m_exclusiveFocusWindow)->setKeyboardInteractivity(LayerShellQt::Window::KeyboardInteractivityOnDemand);
+    m_exclusiveFocusWindow->update();
+    m_exclusiveFocusWindow.clear();
+}
+
+void OverlayRuntime::releaseOverlayFocusUnless(QQuickWindow *window)
+{
+    if (m_exclusiveFocusWindow != window)
+        releaseOverlayFocus();
 }
 
 void OverlayRuntime::setCardInteracting(QQuickItem *card, bool active)

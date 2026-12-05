@@ -5,7 +5,7 @@ import QmlOverlay
 
 // Frame for anything placed on the overlay: title bar drag, edge resize, click to raise,
 // rounded clipping. Children go into the area below the title bar.
-Item {
+FocusScope {
     id: card
 
     readonly property bool isDesktopCard: true
@@ -24,7 +24,6 @@ Item {
     property int minimumWidth: 160
     property int minimumHeight: 100
     property bool resizable: true
-    property bool closable: false
 
     default property alias content: body.data
     readonly property alias body: body
@@ -44,7 +43,11 @@ Item {
     signal resizeStarted()
     signal resizing(int bodyWidth, int bodyHeight)
     signal resizeFinished(int bodyWidth, int bodyHeight)
-    signal closeRequested()
+
+    function focusForKeyboard() {
+        shell.clearClientKeyboardFocus();
+        forceActiveFocus(Qt.ShortcutFocusReason);
+    }
 
     function raise() {
         if (shell)
@@ -152,24 +155,12 @@ Item {
             height: card.titleBarHeight
 
             Text {
-                anchors { left: parent.left; right: closeButton.left; verticalCenter: parent.verticalCenter; leftMargin: 12; rightMargin: 8 }
+                anchors { left: parent.left; right: parent.right; verticalCenter: parent.verticalCenter; leftMargin: 12; rightMargin: 8 }
                 text: card.title
                 color: card.titleColor
                 elide: Text.ElideRight
                 font.pixelSize: 13
                 font.bold: true
-            }
-
-            Rectangle {
-                id: closeButton
-                visible: card.closable
-                anchors { right: parent.right; verticalCenter: parent.verticalCenter; rightMargin: 8 }
-                width: visible ? 18 : 0
-                height: 18
-                radius: 9
-                color: closeHover.hovered ? "#e5484d" : Qt.rgba(1, 1, 1, 0.15)
-                HoverHandler { id: closeHover }
-                TapHandler { onTapped: card.closeRequested() }
             }
 
             // Only detects the start of a move; movePointer follows it from there, including
@@ -223,7 +214,12 @@ Item {
         anchors.fill: parent
         z: 20
         PointHandler {
-            onActiveChanged: if (active) card.raise()
+            onActiveChanged: {
+                if (active && card.shell) {
+                    card.shell.focusCursor = card;
+                    card.raise();
+                }
+            }
         }
     }
 

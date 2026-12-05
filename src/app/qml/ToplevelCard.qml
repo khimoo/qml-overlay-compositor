@@ -10,12 +10,10 @@ DesktopCard {
     required property XdgToplevel toplevel
 
     title: toplevel ? (toplevel.title || toplevel.appId || qsTr("Untitled window")) : ""
-    closable: true
+    readonly property string appId: toplevel ? toplevel.appId : ""
 
-    function showSurface() {
-        sendCurrentSize();
-        if (placedScreen)
-            surfaceItem.forceActiveFocus();
+    function focusForKeyboard() {
+        surfaceItem.forceActiveFocus(Qt.ShortcutFocusReason);
     }
 
     function sendSize(size) {
@@ -28,7 +26,6 @@ DesktopCard {
             sendSize(Qt.size(body.width, body.height));
     }
 
-    onCloseRequested: if (toplevel) toplevel.sendClose()
     onResizing: (w, h) => throttle.request(w, h)
     onResizeFinished: (w, h) => throttle.finish()
 

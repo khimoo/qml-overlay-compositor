@@ -96,14 +96,11 @@ OverlayShell {
                     shell.placeCard(other);
                     other.save();
                 }
-                card.closeRequested();
+                second.stop();
                 shell.step = 3;
             } else if (shell.step === 3 && shell.cards.length === 1) {
-                if (shell.cards[0].cardId !== shell.appId + "#2")
-                    return shell.fail("closing the first window renumbered the second");
-                shell.cards[0].closeRequested();
-                shell.step = 4;
-            } else if (shell.step === 4 && shell.cards.length === 0) {
+                if (shell.cards[0] !== card)
+                    return shell.fail("the wrong card was removed when the second client exited");
                 console.log("PASS " + (shell.restoring ? "restore" : "save"));
                 Qt.exit(0);
             }
