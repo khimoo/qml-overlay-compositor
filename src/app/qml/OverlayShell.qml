@@ -17,6 +17,7 @@ OverlayCompositor {
     property list<Item> cards
     // Remember the selection even while the host compositor is changing the active window.
     property Item focusCursor: null
+    readonly property alias xdgShell: xdgShell
 
     onPersistLayoutChanged: Overlay.persistLayout = persistLayout
 
@@ -168,6 +169,7 @@ OverlayCompositor {
     }
 
     XdgShell {
+        id: xdgShell
         onToplevelCreated: (toplevel, xdgSurface) => windowMapping.createObject(shell, {
             toplevel: toplevel, xdgSurface: xdgSurface,
         })

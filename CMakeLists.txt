@@ -16,6 +16,10 @@ pkg_get_variable(WAYLAND_PROTOCOLS_DIR wayland-protocols pkgdatadir)
 if(NOT WAYLAND_PROTOCOLS_DIR)
     message(FATAL_ERROR "wayland-protocols not found")
 endif()
+pkg_get_variable(WLR_PROTOCOLS_DIR wlr-protocols pkgdatadir)
+if(NOT WLR_PROTOCOLS_DIR)
+    message(FATAL_ERROR "wlr-protocols not found")
+endif()
 
 qt_standard_project_setup(REQUIRES 6.8)
 

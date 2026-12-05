@@ -6,10 +6,12 @@
 #include <QQmlEngine>
 #include <QWaylandQuickCompositor>
 
+class DataControlManagerV1;
 class TextInputManagerV3;
 
 // WaylandCompositor with the overlay's own protocol support: text-input-v3 relayed to the
-// host input method, and the clipboard mirrored between the outer session and the clients.
+// host input method, and the clipboard mirrored between the outer session and the clients,
+// including clipboard tools that use wlr-data-control instead of a window.
 class OverlayCompositor : public QWaylandQuickCompositor
 {
     Q_OBJECT
@@ -35,5 +37,6 @@ private:
 
     QList<QObject *> m_objects;
     TextInputManagerV3 *m_textInput;
+    DataControlManagerV1 *m_dataControl;
     qoc::ClipboardLoopGuard m_clipboardGuard;
 };

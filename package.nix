@@ -9,6 +9,8 @@
   wayland,
   wayland-protocols,
   wayland-scanner,
+  wlr-protocols,
+  wl-clipboard,
 }:
 
 stdenv.mkDerivation {
@@ -41,7 +43,10 @@ stdenv.mkDerivation {
     kdePackages.layer-shell-qt
     wayland
     wayland-protocols
+    wlr-protocols
   ];
+
+  nativeCheckInputs = [ wl-clipboard ];
 
   doCheck = true;
   preCheck = ''

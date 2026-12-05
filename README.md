@@ -20,7 +20,8 @@ Niri などの Wayland コンポジタの上に、キー 1 回で開閉できる
 - オーバーレイ: 接続中の画面ごとに `wlr-layer-shell` の overlay 層ウィンドウを 1 枚作ります（LayerShellQt）。各ウィンドウは入れ子コンポジタの `WaylandOutput` です。開閉は全画面一括です。
 - 入れ子コンポジタ: `QtWaylandCompositor` に `xdg-shell` と `xdg-decoration`（サーバー側装飾を要求し、クライアント側のタイトルバーを消す）を載せ、ソケット `qml-overlay-0` を公開します。
 - 日本語入力: `zwp_text_input_manager_v3` を自前の拡張として実装しています。内側クライアントの `enable` / `set_surrounding_text` / `set_cursor_rectangle` / `commit` などを、外側ウィンドウの `QInputMethod`（Niri 上の fcitx5）への問い合わせ応答に変換し、確定文字列と preedit を内側へ返します。UTF-8 のバイトオフセットと QString の文字位置の変換、preedit 内のカーソル位置もここで扱います。
-- クリップボード: 外側の `QClipboard` と内側の選択（retained selection）を双方向に写します。自分が書いた内容がもう一方から戻ってきた場合は送り返しません。対象の MIME 型は `text/plain`、`text/html`、`text/uri-list`、`image/png` です。
+- クリップボード: 外側の `QClipboard` と内側の選択（retained selection）を双方向に写します。自分が書いた内容がもう一方から戻ってきた場合は送り返しません。外側へ写す MIME 型は `text/plain`、`text/html`、`text/uri-list`、`image/png` です。
+- クリップボードツール: `zwlr_data_control_manager_v1`（wlr-data-control-unstable-v1、バージョン 1）を実装しています。`wl-copy` / `wl-paste` やクリップボードマネージャは、ウィンドウを出さずに内側の選択を読み書きできます。ここで設定した選択は内側の他のクライアントと外側のクリップボードにも写ります。プライマリ選択と、選択を空にする要求には対応していません。
 - 外部リンク: 内側で起動するアプリには `OUTER_WAYLAND_DISPLAY` を渡し、`PATH` の先頭に `xdg-open` のラッパーを置きます。ラッパーは `WAYLAND_DISPLAY` を外側に戻してから本物の `xdg-open` を実行するので、リンクは外側のブラウザで開きます。
 - IPC: `$XDG_RUNTIME_DIR/qml-overlay-compositor/control.sock` で待ち受けます。
 - 画面の切断: 出力が消えると、そこにあったカードは描画されなくなるだけで、アプリは動き続けます。同じモニタが再接続されると元の位置に戻ります。モニタは EDID（メーカー、モデル、シリアル）で同定し、EDID が取れない場合と、同じ型番のモニタが複数ある場合はポート名（`DP-1` など）で区別します。別のモニタが同じポートに挿さっても、そちらへは移りません。

@@ -40,7 +40,7 @@ set_tests_properties(integration_crossoutput PROPERTIES
     ENVIRONMENT "QT_QPA_PLATFORM=offscreen:configfile=${CMAKE_CURRENT_SOURCE_DIR}/integration/twoscreens.json;QT_QUICK_BACKEND=software;QT_FORCE_STDERR_LOGGING=1;XDG_RUNTIME_DIR=${CMAKE_CURRENT_BINARY_DIR}/runtime-crossoutput;XDG_STATE_HOME=${CMAKE_CURRENT_BINARY_DIR}/state-crossoutput"
     FIXTURES_REQUIRED runtime_dir)
 add_test(NAME integration_runtime_dir
-    COMMAND sh -c "mkdir -p runtime runtime-crossoutput runtime-dismissal runtime-focus && chmod 700 runtime runtime-crossoutput runtime-dismissal runtime-focus")
+    COMMAND sh -c "mkdir -p runtime runtime-crossoutput runtime-dismissal runtime-focus runtime-clipboard && chmod 700 runtime runtime-crossoutput runtime-dismissal runtime-focus runtime-clipboard")
 set_tests_properties(integration_runtime_dir PROPERTIES FIXTURES_SETUP runtime_dir)
 
 add_test(NAME integration_focus
@@ -60,4 +60,16 @@ add_test(NAME integration_dismissal
 set_tests_properties(integration_dismissal PROPERTIES
     TIMEOUT 30
     ENVIRONMENT "QT_QPA_PLATFORM=offscreen:configfile=${CMAKE_CURRENT_SOURCE_DIR}/integration/twoscreens.json;QT_QUICK_BACKEND=software;QT_FORCE_STDERR_LOGGING=1;XDG_RUNTIME_DIR=${CMAKE_CURRENT_BINARY_DIR}/runtime-dismissal;XDG_STATE_HOME=${CMAKE_CURRENT_BINARY_DIR}/state-dismissal;QOC_TEST_CLIENT=$<TARGET_FILE:qoc_test_client>;QT_WAYLAND_HARDWARE_INTEGRATION=;QOC_TEST_HARDWARE_INTEGRATION="
+    FIXTURES_REQUIRED runtime_dir)
+
+# The real wl-clipboard tools: they map a window unless the compositor offers data control.
+find_program(WL_COPY wl-copy REQUIRED)
+find_program(WL_PASTE wl-paste REQUIRED)
+add_test(NAME integration_clipboard
+    COMMAND qml-overlay-compositor --socket-name qoc-clipboard
+            --config ${CMAKE_CURRENT_SOURCE_DIR}/integration/clipboard.qml)
+set_tests_properties(integration_clipboard PROPERTIES
+    TIMEOUT 30
+    PASS_REGULAR_EXPRESSION "qml: PASS"
+    ENVIRONMENT "QT_QPA_PLATFORM=offscreen:configfile=${CMAKE_CURRENT_SOURCE_DIR}/integration/twoscreens.json;QT_QUICK_BACKEND=software;QT_FORCE_STDERR_LOGGING=1;XDG_RUNTIME_DIR=${CMAKE_CURRENT_BINARY_DIR}/runtime-clipboard;XDG_STATE_HOME=${CMAKE_CURRENT_BINARY_DIR}/state-clipboard;QOC_TEST_WL_COPY=${WL_COPY};QOC_TEST_WL_PASTE=${WL_PASTE}"
     FIXTURES_REQUIRED runtime_dir)

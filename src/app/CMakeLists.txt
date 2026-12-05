@@ -4,6 +4,7 @@ find_package(Qt6 REQUIRED COMPONENTS WaylandScannerTools)
 qt_add_executable(qml-overlay-compositor
     configurethrottle.cpp configurethrottle.h
     controlserver.cpp controlserver.h
+    datacontrolmanagerv1.cpp datacontrolmanagerv1.h
     imesurfaceitem.cpp imesurfaceitem.h
     main.cpp
     managedprocess.cpp managedprocess.h
@@ -17,6 +18,7 @@ qt_add_executable(qml-overlay-compositor
 qt6_generate_wayland_protocol_server_sources(qml-overlay-compositor
     PRIVATE_CODE
     FILES "${WAYLAND_PROTOCOLS_DIR}/unstable/text-input/text-input-unstable-v3.xml"
+          "${WLR_PROTOCOLS_DIR}/unstable/wlr-data-control-unstable-v1.xml"
 )
 
 target_compile_definitions(qml-overlay-compositor PRIVATE QOC_VERSION="${PROJECT_VERSION}")
