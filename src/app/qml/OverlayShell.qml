@@ -28,7 +28,6 @@ OverlayCompositor {
     }
 
     function focusableCards() {
-        // Keep registration order: raising a card must not change the next/previous targets.
         return cards.filter(card => card.placedScreen && card.visible && card.enabled);
     }
 
@@ -43,20 +42,20 @@ OverlayCompositor {
         if (!Overlay.visible || focusCursor || Overlay.defaultFocusAppId === "")
             return;
         const card = focusableCards().find(c => c.appId === Overlay.defaultFocusAppId);
-        if (card)
+        if (card) {
+            Overlay.useCard(card);
             focusCard(card);
+        }
     }
 
     function stepFocus(direction, wasVisible) {
         const candidates = focusableCards();
-        if (candidates.length === 0)
-            return;
-        let current = wasVisible ? candidates.indexOf(focusCursor) : -1;
-        if (wasVisible && current < 0)
-            current = candidates.findIndex(c => c.activeFocus);
-        const start = direction > 0 ? 0 : candidates.length - 1;
-        const next = current < 0 ? start : (current + direction + candidates.length) % candidates.length;
-        focusCard(candidates[next]);
+        let current = null;
+        if (wasVisible)
+            current = candidates.includes(focusCursor) ? focusCursor : candidates.find(c => c.activeFocus) ?? null;
+        const card = Overlay.stepFocus(candidates, direction, current);
+        if (card)
+            focusCard(card);
     }
 
     function canvasFor(screen) {
@@ -105,8 +104,10 @@ OverlayCompositor {
         if (registerCard(card))
             card.save();
         card.sendCurrentSize();
-        if (!focusCursor && card.placedScreen)
+        if (!focusCursor && card.placedScreen) {
+            Overlay.useCard(card);
             card.focusForKeyboard();
+        }
         return card;
     }
 

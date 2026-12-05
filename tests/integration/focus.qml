@@ -78,37 +78,55 @@ OverlayShell {
             Overlay.defaultFocusAppId = shell.appId;
             command("show", "visible");
             verifyFocus(embedded, surfaceItem);
-            verify(embedded.z > initialZ);
 
+            // Cards never used follow the used ones in registration order.
             command("focus-next", "visible");
             verifyFocus(first, input);
+            // Typing ends the cycle: first becomes the most recent card.
             keyClick(Qt.Key_A);
             compare(input.text, "a");
             command("focus-next", "visible");
-            verifyFocus(second, otherInput);
+            verifyFocus(embedded, surfaceItem);
+            // Without a commit, further steps walk back instead of returning to first.
             command("focus-next", "visible");
-            verifyFocus(embedded, surfaceItem);
-            command("focus-prev", "visible");
             verifyFocus(second, otherInput);
             command("focus-prev", "visible");
-            verifyFocus(first, input);
-            command("focus-prev", "visible");
             verifyFocus(embedded, surfaceItem);
+            // The nested compositor maps keys through its keymap, which has Super_L but no Meta.
+            keyRelease(Qt.Key_Super_L);
+            command("focus-next", "visible");
+            verifyFocus(first, input);
 
-            command("hide", "hidden");
+            // A click ends the cycle on first, then makes the clicked card the most recent.
+            mouseClick(second);
+            compare(shell.focusCursor, second);
+            compare(second.z, shell.topZ);
             command("focus-next", "visible");
             verifyFocus(first, input);
+            // Idle for longer than the commit timeout: first becomes the most recent card.
+            wait(1800);
+            command("focus-next", "visible");
+            verifyFocus(second, otherInput);
+
+            // Hiding ends the cycle; showing again starts from the most or least recent card.
+            command("hide", "hidden");
+            command("focus-next", "visible");
+            verifyFocus(second, otherInput);
             command("hide", "hidden");
             command("focus-prev", "visible");
             verifyFocus(embedded, surfaceItem);
+            keyRelease(Qt.Key_Super_L);
             client.stop();
             tryCompare(shell, "embedded", null);
             command("focus-next", "visible");
-            verifyFocus(first, input);
+            verifyFocus(second, otherInput);
             finished = true;
         }
 
+        // TestCase calls Qt.quit() after this, which replaces the exit code; ctest matches PASS.
         function cleanupTestCase() {
+            if (finished)
+                console.log("PASS");
             Qt.exit(finished ? 0 : 1);
         }
     }

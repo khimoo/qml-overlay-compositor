@@ -5,6 +5,7 @@ add_library(qoc_core STATIC
     clipboardsync.cpp
     controlprotocol.cpp
     dismissalpolicy.cpp
+    focusswitcher.cpp
     layoutfile.cpp
     outputidentity.cpp
     resizethrottle.cpp

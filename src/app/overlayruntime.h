@@ -2,10 +2,12 @@
 #pragma once
 
 #include "controlprotocol.h"
+#include "focusswitcher.h"
 #include "layoutfile.h"
 #include "overlaydismissalfilter.h"
 
 #include <QAbstractListModel>
+#include <QElapsedTimer>
 #include <QPointer>
 #include <QQmlEngine>
 #include <QQuickItem>
@@ -90,6 +92,11 @@ public:
     Q_INVOKABLE void focusOverlayWindow(QQuickWindow *window);
     void releaseOverlayFocusUnless(QQuickWindow *window);
     Q_INVOKABLE void setCardInteracting(QQuickItem *card, bool active);
+    // One focus-next/prev step over `candidates` (registration order); see qoc::FocusSwitcher.
+    // `current` is the focused card, or null to start from outside the list.
+    Q_INVOKABLE QObject *stepFocus(const QList<QObject *> &candidates, int direction, QObject *current);
+    // The user focused `card` other than by stepping; it becomes the most recently used card.
+    Q_INVOKABLE void useCard(QObject *card);
     // The screen `window` was configured for, or null for other windows.
     QScreen *overlayScreen(const QWindow *window) const { return m_overlayScreens.value(window); }
 
@@ -120,7 +127,13 @@ signals:
     // Handled synchronously by OverlayShell, which moves its cards with reclaimPlacement().
     void reclaimRequested();
 
+protected:
+    bool eventFilter(QObject *watched, QEvent *event) override;
+
 private:
+    qoc::CardKey trackCard(QObject *card);
+    void commitFocusCycle();
+    void syncFocusCycle();
     QString handleCommand(qoc::ControlCommand command);
     void resetLayout();
     QString reclaim();
@@ -141,4 +154,8 @@ private:
     QPointer<QQuickWindow> m_exclusiveFocusWindow;
     OverlayDismissalFilter m_dismissalFilter;
     ControlServer *m_control = nullptr;
+    qoc::FocusSwitcher m_focusSwitcher;
+    QSet<QObject *> m_trackedCards;
+    QTimer m_focusCommitTimer;
+    QElapsedTimer m_clock;
 };

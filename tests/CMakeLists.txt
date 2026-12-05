@@ -17,6 +17,7 @@ qoc_add_test(tst_dismissalpolicy)
 qoc_add_test(tst_resizethrottle)
 qoc_add_test(tst_textinputv3)
 qoc_add_test(tst_clipboardsync)
+qoc_add_test(tst_focusswitcher)
 
 # Runs the real compositor from a hidden start with a Wayland client inside it.
 add_executable(qoc_test_client integration/client.cpp)
@@ -49,6 +50,7 @@ add_test(NAME integration_focus
             --config ${CMAKE_CURRENT_SOURCE_DIR}/integration/focus.qml)
 set_tests_properties(integration_focus PROPERTIES
     TIMEOUT 30
+    PASS_REGULAR_EXPRESSION "qml: PASS"
     ENVIRONMENT "QT_QPA_PLATFORM=offscreen:configfile=${CMAKE_CURRENT_SOURCE_DIR}/integration/twoscreens.json;QT_QUICK_BACKEND=software;QT_FORCE_STDERR_LOGGING=1;XDG_RUNTIME_DIR=${CMAKE_CURRENT_BINARY_DIR}/runtime-focus;XDG_STATE_HOME=${CMAKE_CURRENT_BINARY_DIR}/state-focus;QOC_TEST_CLIENT=$<TARGET_FILE:qoc_test_client>;QOC_TEST_CTL=$<TARGET_FILE:qml-overlay-ctl>"
     FIXTURES_REQUIRED runtime_dir)
 

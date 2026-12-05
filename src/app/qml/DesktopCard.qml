@@ -216,6 +216,7 @@ FocusScope {
         PointHandler {
             onActiveChanged: {
                 if (active && card.shell) {
+                    Overlay.useCard(card);
                     card.shell.focusCursor = card;
                     card.raise();
                 }

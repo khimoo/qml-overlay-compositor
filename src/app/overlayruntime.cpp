@@ -10,6 +10,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QJsonValue>
+#include <QKeyEvent>
 #include <QKeySequence>
 #include <QLocalSocket>
 #include <QLoggingCategory>
@@ -113,6 +114,9 @@ OverlayRuntime::OverlayRuntime(RuntimeOptions options, QObject *parent)
     m_saveTimer.setSingleShot(true);
     m_saveTimer.setInterval(kSaveDelayMs);
     connect(&m_saveTimer, &QTimer::timeout, this, &OverlayRuntime::saveNow);
+    m_clock.start();
+    m_focusCommitTimer.setSingleShot(true);
+    connect(&m_focusCommitTimer, &QTimer::timeout, this, &OverlayRuntime::syncFocusCycle);
     connect(qApp, &QCoreApplication::aboutToQuit, this, [this] {
         if (m_saveTimer.isActive())
             saveNow();
@@ -176,8 +180,10 @@ void OverlayRuntime::setVisible(bool visible)
     if (m_visible == visible)
         return;
     m_visible = visible;
-    if (!m_visible)
+    if (!m_visible) {
+        commitFocusCycle();
         releaseOverlayFocus();
+    }
     emit visibleChanged();
 }
 
@@ -294,6 +300,86 @@ void OverlayRuntime::releaseOverlayFocusUnless(QQuickWindow *window)
 void OverlayRuntime::setCardInteracting(QQuickItem *card, bool active)
 {
     m_dismissalFilter.setCardInteracting(card, active);
+}
+
+qoc::CardKey OverlayRuntime::trackCard(QObject *card)
+{
+    const auto key = reinterpret_cast<qoc::CardKey>(card);
+    if (!m_trackedCards.contains(card)) {
+        m_trackedCards.insert(card);
+        // A later card can get the same address.
+        connect(card, &QObject::destroyed, this, [this, card, key] {
+            m_trackedCards.remove(card);
+            m_focusSwitcher.forget(key);
+            syncFocusCycle();
+        });
+    }
+    return key;
+}
+
+QObject *OverlayRuntime::stepFocus(const QList<QObject *> &candidates, int direction, QObject *current)
+{
+    QList<qoc::CardKey> live;
+    QHash<qoc::CardKey, QObject *> cards;
+    for (QObject *card : candidates) {
+        if (!card)
+            continue;
+        const qoc::CardKey key = trackCard(card);
+        live << key;
+        cards.insert(key, card);
+    }
+    std::optional<qoc::CardKey> at;
+    if (current && candidates.contains(current))
+        at = trackCard(current);
+    const auto selected = m_focusSwitcher.step(live, direction, at, m_clock.elapsed());
+    syncFocusCycle();
+    return selected ? cards.value(*selected) : nullptr;
+}
+
+void OverlayRuntime::useCard(QObject *card)
+{
+    if (!card)
+        return;
+    m_focusSwitcher.use(trackCard(card));
+    syncFocusCycle();
+}
+
+void OverlayRuntime::commitFocusCycle()
+{
+    m_focusSwitcher.commit();
+    syncFocusCycle();
+}
+
+// Follows the switcher's cycle state: the idle timer and the input filter run only while a
+// cycle is open. Also the idle timer's handler.
+void OverlayRuntime::syncFocusCycle()
+{
+    m_focusSwitcher.poll(m_clock.elapsed());
+    if (const auto due = m_focusSwitcher.commitDueMs()) {
+        m_focusCommitTimer.start(int(std::max<qint64>(0, *due - m_clock.elapsed())));
+        qApp->installEventFilter(this);
+    } else {
+        m_focusCommitTimer.stop();
+        qApp->removeEventFilter(this);
+    }
+}
+
+bool OverlayRuntime::eventFilter(QObject *watched, QEvent *event)
+{
+    // Only window-level events, not copies delivered to individual Quick items.
+    auto *window = qobject_cast<QWindow *>(watched);
+    if (!window || !m_overlayScreens.contains(window))
+        return false;
+    int key = 0;
+    bool autoRepeat = false;
+    if (event->type() == QEvent::KeyPress || event->type() == QEvent::KeyRelease) {
+        const auto *keyEvent = static_cast<QKeyEvent *>(event);
+        key = keyEvent->key();
+        autoRepeat = keyEvent->isAutoRepeat();
+    }
+    if (qoc::endsFocusCycle(event->type(), key, autoRepeat))
+        commitFocusCycle();
+    return false;
 }
 
 QVariantMap OverlayRuntime::outputIdentity(QScreen *screen) const
