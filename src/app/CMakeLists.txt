@@ -13,11 +13,13 @@ qt_add_executable(qml-overlay-compositor
     overlayruntime.cpp overlayruntime.h
     pointertracker.cpp pointertracker.h
     textinputmanagerv3.cpp textinputmanagerv3.h
+    xdgactivationv1.cpp xdgactivationv1.h
 )
 
 qt6_generate_wayland_protocol_server_sources(qml-overlay-compositor
     PRIVATE_CODE
     FILES "${WAYLAND_PROTOCOLS_DIR}/unstable/text-input/text-input-unstable-v3.xml"
+          "${WAYLAND_PROTOCOLS_DIR}/staging/xdg-activation/xdg-activation-v1.xml"
           "${WLR_PROTOCOLS_DIR}/unstable/wlr-data-control-unstable-v1.xml"
 )
 

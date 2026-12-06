@@ -4,6 +4,7 @@
 #include "datacontrolmanagerv1.h"
 #include "overlayruntime.h"
 #include "textinputmanagerv3.h"
+#include "xdgactivationv1.h"
 
 #include <QClipboard>
 #include <QGuiApplication>
@@ -150,6 +151,8 @@ OverlayCompositor::OverlayCompositor(QObject *parent)
     setRetainedSelectionEnabled(true);
     // Comes back through retainedSelectionReceived(), which also sends it to the outer clipboard.
     connect(m_dataControl, &DataControlManagerV1::selectionReceived, this, &OverlayCompositor::takeSelection);
+    connect(new XdgActivationV1(this), &XdgActivationV1::activationRequested,
+            this, &OverlayCompositor::surfaceActivationRequested);
 }
 
 void OverlayCompositor::create()

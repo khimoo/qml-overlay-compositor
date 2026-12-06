@@ -21,6 +21,15 @@ OverlayCompositor {
 
     onPersistLayoutChanged: Overlay.persistLayout = persistLayout
 
+    onSurfaceActivationRequested: surface => {
+        const card = focusableCards().find(c => c.xdgSurface?.surface === surface);
+        if (!card)
+            return;
+        Overlay.visible = true;
+        Overlay.useCard(card);
+        focusCard(card);
+    }
+
     function topmostCard(canvas) {
         let top = null;
         for (const card of cards) {

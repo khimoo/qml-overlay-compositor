@@ -31,6 +31,9 @@ public:
     Q_INVOKABLE void clearClientKeyboardFocus();
     Q_INVOKABLE void clearClientMouseFocus();
 
+signals:
+    void surfaceActivationRequested(QWaylandSurface *surface);
+
 protected:
     void retainedSelectionReceived(QMimeData *mimeData) override;
     QWaylandSeat *createSeat() override;
