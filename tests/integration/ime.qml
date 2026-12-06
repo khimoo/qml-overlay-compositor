@@ -88,10 +88,25 @@ OverlayShell {
             ++passed;
         }
 
+        function test_enabledAfterWindowFocus() {
+            const card = startClient({ QOC_TEST_IME: "1" });
+            const surfaceItem = card.body.children[0];
+            // Focus the card and activate its overlay window before the client replies to enter
+            // with text-input-v3 enable + commit (the normal async Wayland sequence).
+            shell.focusCard(card);
+            tryVerify(() => surfaceItem.activeFocus && card.Window.window.active);
+            tryVerify(() => {
+                shell.processWaylandEvents();
+                return card.title === "IME enabled";
+            });
+            tryCompare(Qt.inputMethod, "visible", true);
+            ++passed;
+        }
+
         function cleanupTestCase() {
-            if (passed === 2)
+            if (passed === 3)
                 console.log("PASS");
-            Qt.exit(passed === 2 ? 0 : 1);
+            Qt.exit(passed === 3 ? 0 : 1);
         }
     }
 }

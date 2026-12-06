@@ -9,6 +9,9 @@
 #include <QWaylandSeat>
 #include <QWaylandXdgShell>
 #include <QWheelEvent>
+#include <private/qguiapplication_p.h>
+#include <qpa/qplatforminputcontext.h>
+#include <qpa/qplatformintegration.h>
 
 ImeSurfaceItem::ImeSurfaceItem(QQuickItem *parent)
     : QWaylandQuickShellSurfaceItem(parent)
@@ -67,6 +70,17 @@ void ImeSurfaceItem::applyTextInputState(QWaylandSurface *changed, bool enabledC
     // QWaylandQuickItem::updateInputMethod would clear the flag again; call the QQuickItem one.
     QQuickItem::updateInputMethod(Qt::ImQueryAll);
     if (enabledChanged) {
+        // QWaylandInputContext only calls enableSurface/disableSurface inside setFocusObject()
+        // and returns early when m_focusObject is unchanged. Nested clients enable text-input-v3
+        // asynchronously after enter, so bounce setFocusObject to sync the host surface state.
+        if (QGuiApplication::focusObject() == this) {
+            if (auto *platform = QGuiApplicationPrivate::platformIntegration()) {
+                if (auto *ic = platform->inputContext()) {
+                    ic->setFocusObject(nullptr);
+                    ic->setFocusObject(this);
+                }
+            }
+        }
         if (enabled)
             QGuiApplication::inputMethod()->show();
         else
@@ -82,7 +96,9 @@ QVariant ImeSurfaceItem::inputMethodQuery(Qt::InputMethodQuery query) const
     if (query == Qt::ImCursorRectangle) {
         const auto &rect = input->state().cursorRectangle;
         if (!rect)
-            return QRectF();
+            // QWaylandTextInputv3::updateState() only sends commit() when a queried field differs
+            // from its empty default, so return a 1x1 fallback to ensure enable() is committed.
+            return QRectF(0, 0, 1, 1);
         return QRectF(mapFromSurface(rect->topLeft()), mapFromSurface(QPointF(rect->x() + rect->width(), rect->y() + rect->height())));
     }
     return qoc::answerInputMethodQuery(input->state(), query);

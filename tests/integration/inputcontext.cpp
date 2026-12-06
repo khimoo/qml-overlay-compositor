@@ -2,26 +2,29 @@
 #include <qpa/qplatforminputcontext.h>
 #include <qpa/qplatforminputcontextplugin_p.h>
 
+// Mirror QWaylandInputContext (text-input-v3 v1): enable/disable happens only inside
+// setFocusObject() when m_focusObject changes, and showInputPanel() is a no-op.
 class InputContext : public QPlatformInputContext
 {
 public:
     bool isValid() const override { return true; }
-    bool isInputPanelVisible() const override { return m_visible; }
+    bool isInputPanelVisible() const override { return m_enabled; }
 
-    void showInputPanel() override
+    void setFocusObject(QObject *object) override
     {
-        m_visible = true;
-        emitInputPanelVisibleChanged();
-    }
-
-    void reset() override
-    {
-        m_visible = false;
+        if (m_focusObject == object)
+            return;
+        m_focusObject = object;
+        const bool next = object && inputMethodAccepted();
+        if (m_enabled == next)
+            return;
+        m_enabled = next;
         emitInputPanelVisibleChanged();
     }
 
 private:
-    bool m_visible = false;
+    QObject *m_focusObject = nullptr;
+    bool m_enabled = false;
 };
 
 class InputContextPlugin : public QPlatformInputContextPlugin
