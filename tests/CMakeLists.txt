@@ -43,7 +43,7 @@ set_tests_properties(integration_crossoutput PROPERTIES
     ENVIRONMENT "QT_QPA_PLATFORM=offscreen:configfile=${CMAKE_CURRENT_SOURCE_DIR}/integration/twoscreens.json;QT_QUICK_BACKEND=software;QT_FORCE_STDERR_LOGGING=1;XDG_RUNTIME_DIR=${CMAKE_CURRENT_BINARY_DIR}/runtime-xout;XDG_STATE_HOME=${CMAKE_CURRENT_BINARY_DIR}/state-crossoutput"
     FIXTURES_REQUIRED runtime_dir)
 add_test(NAME integration_runtime_dir
-    COMMAND sh -c "mkdir -p runtime runtime-xout runtime-dismissal runtime-focus runtime-clipboard runtime-apps runtime-ptr runtime-frames runtime-ime runtime-activation && chmod 700 runtime runtime-xout runtime-dismissal runtime-focus runtime-clipboard runtime-apps runtime-ptr runtime-frames runtime-ime runtime-activation")
+    COMMAND sh -c "mkdir -p runtime runtime-xout runtime-dismissal runtime-focus runtime-clipboard runtime-apps runtime-ptr runtime-frames runtime-ime runtime-activation runtime-close && chmod 700 runtime runtime-xout runtime-dismissal runtime-focus runtime-clipboard runtime-apps runtime-ptr runtime-frames runtime-ime runtime-activation runtime-close")
 set_tests_properties(integration_runtime_dir PROPERTIES FIXTURES_SETUP runtime_dir)
 
 add_test(NAME integration_focus
@@ -82,6 +82,17 @@ set_tests_properties(integration_activation PROPERTIES
     TIMEOUT 30
     PASS_REGULAR_EXPRESSION "qml: PASS"
     ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software;QT_FORCE_STDERR_LOGGING=1;XDG_RUNTIME_DIR=${CMAKE_CURRENT_BINARY_DIR}/runtime-activation;XDG_STATE_HOME=${CMAKE_CURRENT_BINARY_DIR}/state-activation;QOC_TEST_CLIENT=$<TARGET_FILE:qoc_test_client>"
+    FIXTURES_REQUIRED runtime_dir)
+
+add_test(NAME integration_closecard
+    COMMAND ${CMAKE_COMMAND} -E env --unset=QT_WAYLAND_HARDWARE_INTEGRATION
+            --unset=QT_WAYLAND_CLIENT_BUFFER_INTEGRATION
+            $<TARGET_FILE:qml-overlay-compositor> --show --socket-name qoc-closecard
+            --config ${CMAKE_CURRENT_SOURCE_DIR}/integration/closecard.qml)
+set_tests_properties(integration_closecard PROPERTIES
+    TIMEOUT 30
+    PASS_REGULAR_EXPRESSION "qml: PASS"
+    ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software;QT_FORCE_STDERR_LOGGING=1;XDG_RUNTIME_DIR=${CMAKE_CURRENT_BINARY_DIR}/runtime-close;XDG_STATE_HOME=${CMAKE_CURRENT_BINARY_DIR}/state-close;QOC_TEST_CLIENT=$<TARGET_FILE:qoc_test_client>"
     FIXTURES_REQUIRED runtime_dir)
 
 add_test(NAME integration_apps
