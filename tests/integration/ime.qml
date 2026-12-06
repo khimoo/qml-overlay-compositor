@@ -73,7 +73,7 @@ OverlayShell {
         function test_enabledBeforeWindowFocus() {
             const card = startClient({ QOC_TEST_IME: "1" });
             const surfaceItem = card.body.children[0];
-            surfaceItem.takeFocus();
+            card.focusForKeyboard();
             tryVerify(() => {
                 shell.processWaylandEvents();
                 return card.title === "IME enabled";
