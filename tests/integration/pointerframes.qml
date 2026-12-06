@@ -28,7 +28,7 @@ OverlayShell {
             mouseWheel(body, 100, 100, 0, 120);
             tryVerify(() => {
                 shell.processWaylandEvents();
-                return !client.running;
+                return shell.embedded.title === "Wheel frame received";
             });
             compare(client.lastError, "");
             finished = true;

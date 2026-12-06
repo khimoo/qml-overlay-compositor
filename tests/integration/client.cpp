@@ -64,6 +64,8 @@ bool checkBufferGlobals()
 class PointerFrameProbe
 {
 public:
+    QWindow *window = nullptr;
+
     bool start(wl_display *display)
     {
         const wl_registry_listener globals{
@@ -94,7 +96,10 @@ public:
         static const wl_pointer_listener pointerEvents{
             .enter = [](void *, wl_pointer *, uint32_t, wl_surface *, wl_fixed_t, wl_fixed_t) {},
             .leave = [](void *, wl_pointer *, uint32_t, wl_surface *) {},
-            .motion = [](void *, wl_pointer *, uint32_t, wl_fixed_t, wl_fixed_t) {},
+            .motion = [](void *data, wl_pointer *, uint32_t, wl_fixed_t, wl_fixed_t) {
+                auto &probe = *static_cast<PointerFrameProbe *>(data);
+                probe.m_axis = probe.m_wheel = probe.m_step = false;
+            },
             .button = [](void *, wl_pointer *, uint32_t, uint32_t, uint32_t, uint32_t) {},
             .axis = [](void *data, wl_pointer *, uint32_t, uint32_t axis, wl_fixed_t value) {
                 auto &probe = *static_cast<PointerFrameProbe *>(data);
@@ -104,7 +109,7 @@ public:
                 auto &probe = *static_cast<PointerFrameProbe *>(data);
                 if (probe.m_axis && probe.m_wheel && probe.m_step) {
                     qInfo("Received wl_pointer.frame with wheel source, discrete step and axis");
-                    QCoreApplication::exit(0);
+                    probe.window->setTitle(QStringLiteral("Wheel frame received"));
                 }
                 probe.m_axis = probe.m_wheel = probe.m_step = false;
             },
@@ -314,6 +319,7 @@ int main(int argc, char **argv)
         return 1;
     app.setDesktopFileName(QStringLiteral("org.example.QocClient"));
     Window window;
+    pointerProbe.window = &window;
     window.reportPointer = qEnvironmentVariableIsSet("QOC_TEST_REPORT_POINTER");
     window.destroyOnPress = qEnvironmentVariableIsSet("QOC_TEST_DESTROY_ON_PRESS");
     TextInputProbe textInputProbe(window);
