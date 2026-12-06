@@ -18,13 +18,14 @@ OverlayShell {
     Component {
         id: draggableWidget
         Item {
-            anchors.fill: parent
-            DragHandler { target: null }
+            width: parent.width
+            height: parent.height
+            DragHandler {}
         }
     }
 
     ManagedApp {
-        command: ["sh", "-c", "exec \"$QOC_TEST_CLIENT\""]
+        command: ["sh", "-c", "QOC_TEST_REPORT_POINTER=1 exec \"$QOC_TEST_CLIENT\""]
         restartOnCrash: false
     }
 
@@ -54,25 +55,24 @@ OverlayShell {
         }
 
         function cleanupTestCase() {
-            if (finished === 9) {
+            if (finished === 16) {
                 console.log("PASS");
                 Qt.exit(0);
             } else {
-                console.error("FAIL: only " + finished + " of 9 pointer isolation cases passed");
+                console.error("FAIL: only " + finished + " of 16 pointer isolation cases passed");
                 Qt.exit(1);
             }
         }
 
         function test_clickOverlap_data() {
             return [
-                { tag: "plain body", draggable: false },
-                { tag: "body with a drag handler", draggable: true },
+                { tag: "plain body", draggable: false, touch: false },
+                { tag: "body with a drag handler", draggable: true, touch: false },
+                { tag: "touch drag on body", draggable: true, touch: true },
             ];
         }
 
         function test_clickOverlap(data) {
-            if (data.draggable)
-                verify(createTemporaryObject(draggableWidget, front.body));
             const embedded = shell.embedded;
             embedded.output = front.output;
             shell.placeCard(embedded);
@@ -81,9 +81,38 @@ OverlayShell {
             front.raise();
             const rearZ = embedded.z;
             const y = front.y + front.titleBarHeight + 40;
-            mouseClick(front.parent, front.x + 60, y);
+            const x = front.x + 60;
+            if (data.draggable) {
+                const widget = createTemporaryObject(draggableWidget, front.body);
+                const rearWidget = createTemporaryObject(draggableWidget, embedded.body);
+                verify(widget && rearWidget);
+                const canvas = front.parent;
+                let focusedOnPress;
+                if (data.touch) {
+                    const touch = touchEvent(canvas);
+                    touch.press(0, canvas, x, y).commit();
+                    focusedOnPress = shell.focusCursor;
+                    touch.move(0, canvas, x + 32, y).commit();
+                    touch.move(0, canvas, x + 52, y).commit();
+                    touch.release(0, canvas, x + 52, y).commit();
+                } else {
+                    mousePress(canvas, x, y);
+                    focusedOnPress = shell.focusCursor;
+                    mouseMove(canvas, x + 32, y);
+                    mouseMove(canvas, x + 52, y);
+                    mouseRelease(canvas, x + 52, y);
+                }
+                if (widget.x === 0)
+                    console.error("FAIL: " + data.tag + " did not move the front widget");
+                compare(focusedOnPress, front);
+                verify(widget.x > 0, "The front body widget should move");
+                compare(rearWidget.x, 0);
+            } else {
+                mouseClick(front.parent, x, y);
+            }
             compare(shell.focusCursor, front);
             compare(embedded.z, rearZ);
+            verify(!embedded.activeFocus);
             ++finished;
         }
 
@@ -218,6 +247,56 @@ OverlayShell {
             // Hover an exposed part of the same client after the drop.
             mouseMove(canvas, 470, 330);
             tryVerify(() => mouseFocus && mouseFocus.surface === embedded.xdgSurface.surface);
+            ++finished;
+        }
+
+        function test_innerEdgeClientInput_data() {
+            return [
+                { tag: "left click", x: 103, y: 200, wheel: false },
+                { tag: "right click", x: 397, y: 200, wheel: false },
+                { tag: "bottom click", x: 250, y: 297, wheel: false },
+                { tag: "left wheel", x: 103, y: 200, wheel: true },
+                { tag: "right wheel", x: 397, y: 200, wheel: true },
+                { tag: "bottom wheel", x: 250, y: 297, wheel: true },
+            ];
+        }
+
+        function test_innerEdgeClientInput(data) {
+            const card = shell.embedded;
+            const canvas = front.parent;
+            front.x = 85;
+            front.y = 85;
+            front.width = 330;
+            front.height = 230;
+            card.x = 100;
+            card.y = 100;
+            card.width = 300;
+            card.height = 200;
+            shell.focusCard(card);
+            const rearZ = front.z;
+            tryCompare(card.body.children[0], "width", card.body.width);
+            tryCompare(card.body.children[0], "height", card.body.height);
+            const previousTitle = card.title;
+
+            mouseMove(canvas, data.x, data.y);
+            if (data.wheel)
+                mouseWheel(canvas, data.x, data.y, 0, 120);
+            else
+                mouseClick(canvas, data.x, data.y);
+
+            const prefix = data.wheel ? "Wheel " : "Click ";
+            const received = () => card.title !== previousTitle && card.title.startsWith(prefix);
+            try {
+                tryVerify(received, 2000);
+            } finally {
+                if (!received())
+                    console.error("FAIL: front client received no " + data.tag + " at the inner edge");
+            }
+            compare(card.width, 300);
+            compare(card.height, 200);
+            compare(shell.focusCursor, card);
+            compare(front.z, rearZ);
+            verify(!front.activeFocus);
             ++finished;
         }
     }

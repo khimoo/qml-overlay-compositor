@@ -42,7 +42,7 @@ OverlayShell {
             const startedDrag = card.interacting;
             mouseRelease(card, x - 40, y);
 
-            mouseClick(card, x, y);
+            mouseClick(card, x, 5);
             tryVerify(() => {
                 shell.processWaylandEvents();
                 return shell.embedded === null;

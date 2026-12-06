@@ -2,6 +2,7 @@
 // Minimal shm Wayland client for the integration test.
 #include <QClipboard>
 #include <QGuiApplication>
+#include <QMouseEvent>
 #include <QMimeData>
 #include <QPainter>
 #include <QRasterWindow>
@@ -245,6 +246,7 @@ public:
     QWindow *dialog = nullptr;
     QWindow *popup = nullptr;
     QString copyText;
+    bool reportPointer = false;
 
 protected:
     void exposeEvent(QExposeEvent *event) override
@@ -260,13 +262,33 @@ protected:
         }
     }
 
-    void mousePressEvent(QMouseEvent *) override
+    void mousePressEvent(QMouseEvent *event) override
     {
+        if (reportPointer && event->button() == Qt::LeftButton)
+            m_pointerPressed = true;
         if (popup)
             popup->show();
     }
 
+    void mouseReleaseEvent(QMouseEvent *event) override
+    {
+        if (m_pointerPressed && event->button() == Qt::LeftButton) {
+            m_pointerPressed = false;
+            setTitle(QStringLiteral("Click %1").arg(++m_pointerEvents));
+        }
+    }
+
+    void wheelEvent(QWheelEvent *event) override
+    {
+        if (reportPointer && event->angleDelta().y() == 120)
+            setTitle(QStringLiteral("Wheel %1").arg(++m_pointerEvents));
+    }
+
     void paintEvent(QPaintEvent *) override { QPainter(this).fillRect(QRect(QPoint(), size()), Qt::darkCyan); }
+
+private:
+    bool m_pointerPressed = false;
+    int m_pointerEvents = 0;
 };
 
 int main(int argc, char **argv)
@@ -286,6 +308,7 @@ int main(int argc, char **argv)
         return 1;
     app.setDesktopFileName(QStringLiteral("org.example.QocClient"));
     Window window;
+    window.reportPointer = qEnvironmentVariableIsSet("QOC_TEST_REPORT_POINTER");
     TextInputProbe textInputProbe(window);
     if (qEnvironmentVariableIsSet("QOC_TEST_IME")
         && !textInputProbe.start(app.nativeInterface<QNativeInterface::QWaylandApplication>()->display())) {
