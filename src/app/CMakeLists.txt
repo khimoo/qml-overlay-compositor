@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-find_package(Qt6 REQUIRED COMPONENTS WaylandScannerTools)
+find_package(Qt6 REQUIRED COMPONENTS WaylandScannerTools WaylandCompositorPrivate)
 
 qt_add_executable(qml-overlay-compositor
     configurethrottle.cpp configurethrottle.h
@@ -30,6 +30,7 @@ target_link_libraries(qml-overlay-compositor PRIVATE
     Qt6::Qml
     Qt6::Quick
     Qt6::WaylandCompositor
+    Qt6::WaylandCompositorPrivate
     LayerShellQt::Interface
 )
 

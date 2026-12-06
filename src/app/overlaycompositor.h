@@ -33,6 +33,8 @@ public:
 
 protected:
     void retainedSelectionReceived(QMimeData *mimeData) override;
+    QWaylandSeat *createSeat() override;
+    QWaylandPointer *createPointerDevice(QWaylandSeat *seat) override;
 
 private:
     void outerClipboardChanged();

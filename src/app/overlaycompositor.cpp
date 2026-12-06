@@ -8,16 +8,127 @@
 #include <QClipboard>
 #include <QGuiApplication>
 #include <QMimeData>
+#include <QPointer>
 #include <QScopedValueRollback>
 #include <QWaylandClient>
 #include <QWaylandSeat>
 #include <QWaylandSurface>
+#include <QtWaylandCompositor/private/qwaylandpointer_p.h>
+#include <QtWaylandCompositor/private/qwaylandseat_p.h>
 
 #include <wayland-server-core.h>
 
 #include <cstring>
 
 namespace {
+class OverlaySeat final : public QWaylandSeat
+{
+public:
+    explicit OverlaySeat(QWaylandCompositor *compositor)
+        : QWaylandSeat(compositor, {})
+    {
+    }
+
+    void initialize() override
+    {
+        auto *seat = QWaylandSeatPrivate::get(this);
+        if (seat->isGlobal())
+            return;
+        seat->init(compositor()->display(), WL_POINTER_FRAME_SINCE_VERSION);
+        seat->setCapabilities(DefaultCapabilities);
+    }
+};
+
+class OverlayPointer final : public QWaylandPointer
+{
+public:
+    explicit OverlayPointer(QWaylandSeat *seat)
+        : QWaylandPointer(seat)
+    {
+        // Qt sends leave from its own mouseFocusChanged slot before this connection runs.
+        connect(seat, &QWaylandSeat::mouseFocusChanged, this, [this](QWaylandView *now) {
+            if (m_entered && (!now || now->surface() != m_entered)) {
+                if (!m_entered->isDestroyed())
+                    sendFrames(m_entered);
+                m_entered.clear();
+            }
+        });
+    }
+
+    uint sendMousePressEvent(Qt::MouseButton button) override
+    {
+        const uint serial = QWaylandPointer::sendMousePressEvent(button);
+        if (serial)
+            sendFrames(mouseFocus()->surface());
+        return serial;
+    }
+
+    uint sendMouseReleaseEvent(Qt::MouseButton button) override
+    {
+        const uint serial = QWaylandPointer::sendMouseReleaseEvent(button);
+        if (serial)
+            sendFrames(mouseFocus()->surface());
+        return serial;
+    }
+
+    void sendMouseMoveEvent(QWaylandView *view, const QPointF &local, const QPointF &output) override
+    {
+        QWaylandPointer::sendMouseMoveEvent(view, local, output);
+        if (const auto *focus = mouseFocus()) {
+            m_entered = focus->surface();
+            sendFrames(m_entered);
+        }
+    }
+
+    void sendMouseWheelEvent(Qt::Orientation orientation, int delta) override
+    {
+        if (!m_entered || delta == 0)
+            return;
+        const uint32_t axis = orientation == Qt::Horizontal ? WL_POINTER_AXIS_HORIZONTAL_SCROLL
+                                                            : WL_POINTER_AXIS_VERTICAL_SCROLL;
+        const uint32_t time = compositor()->currentTimeMsecs();
+        constexpr int anglePerNotch = 120;
+        for (const auto *resource : resourcesFor(m_entered)) {
+            auto *handle = resource->handle;
+            if (resource->version() >= WL_POINTER_AXIS_SOURCE_SINCE_VERSION) {
+                wl_pointer_send_axis_source(handle, WL_POINTER_AXIS_SOURCE_WHEEL);
+                if (delta % anglePerNotch == 0)
+                    wl_pointer_send_axis_discrete(handle, axis, -delta / anglePerNotch);
+            }
+            wl_pointer_send_axis(handle, time, axis, wl_fixed_from_double(-delta / 12.0));
+            sendFrame(handle);
+        }
+    }
+
+    void addClient(QWaylandClient *client, uint32_t id, uint32_t version) override
+    {
+        QWaylandPointer::addClient(client, id, version);
+        if (m_entered && m_entered->client() == client)
+            sendFrame(wl_client_get_object(client->client(), id));
+    }
+
+private:
+    QList<QtWaylandServer::wl_pointer::Resource *> resourcesFor(QWaylandSurface *surface)
+    {
+        const auto *pointer = static_cast<QWaylandPointerPrivate *>(QObjectPrivate::get(this));
+        return pointer->resourceMap().values(surface->waylandClient());
+    }
+
+    static void sendFrame(wl_resource *resource)
+    {
+        if (wl_resource_get_version(resource) >= WL_POINTER_FRAME_SINCE_VERSION)
+            wl_pointer_send_frame(resource);
+    }
+
+    void sendFrames(QWaylandSurface *surface)
+    {
+        for (const auto *resource : resourcesFor(surface))
+            sendFrame(resource->handle);
+    }
+
+    QPointer<QWaylandSurface> m_entered;
+};
+
 bool hasDataDevice(wl_client *client)
 {
     bool found = false;
@@ -53,6 +164,16 @@ void OverlayCompositor::create()
     outerClipboardChanged();
     if (OverlayRuntime *runtime = OverlayRuntime::instance())
         runtime->setNestedDisplayReady();
+}
+
+QWaylandSeat *OverlayCompositor::createSeat()
+{
+    return new OverlaySeat(this);
+}
+
+QWaylandPointer *OverlayCompositor::createPointerDevice(QWaylandSeat *seat)
+{
+    return new OverlayPointer(seat);
 }
 
 void OverlayCompositor::clearClientKeyboardFocus()
