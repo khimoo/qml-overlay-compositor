@@ -65,6 +65,13 @@ FocusScope {
         shell.focusCard(card);
     }
 
+    function containsPointer(scenePosition) {
+        const point = mapFromItem(null, scenePosition);
+        const margin = resizable ? resizeMargin : 0;
+        return point.x >= -margin && point.x < width + margin
+            && point.y >= -margin && point.y < height + margin;
+    }
+
     function captureInitial() {
         initialPlacement = { output: output, x: x, y: y, w: width, h: height, z: stackOrder };
     }
@@ -149,6 +156,8 @@ FocusScope {
     // client surface; Item.clip only clips to rectangles.
     Item {
         id: frame
+        // Qt allows descendant handlers to take over the fallback's protected grab.
+        parent: cardPressFallback
         anchors.fill: parent
         layer.enabled: card.radius > 0 && GraphicsInfo.api !== GraphicsInfo.Software
         layer.effect: MultiEffect {
@@ -168,6 +177,13 @@ FocusScope {
             id: titleBar
             anchors { left: parent.left; right: parent.right; top: parent.top }
             height: card.titleBarHeight
+            containmentMask: QtObject {
+                function contains(point: point): bool {
+                    const margin = card.resizable ? card.resizeMargin : 0;
+                    return point.x >= margin && point.x < titleBar.width - margin
+                        && point.y >= margin && point.y < titleBar.height;
+                }
+            }
 
             Text {
                 anchors {
@@ -197,7 +213,6 @@ FocusScope {
                 Accessible.role: Accessible.Button
                 Accessible.name: qsTr("Close window")
                 Accessible.onPressAction: card.closeRequested()
-                onPressed: card.focusFromPress()
                 onClicked: card.closeRequested()
 
                 Rectangle {
@@ -260,6 +275,7 @@ FocusScope {
     }
 
     MouseArea {
+        id: cardPressFallback
         anchors.fill: parent
         z: -1
         acceptedButtons: Qt.AllButtons
@@ -267,9 +283,9 @@ FocusScope {
         onWheel: wheel => wheel.accepted = true
     }
 
-    // Sees body presses without taking them from the client surface underneath.
     Item {
-        anchors { left: parent.left; right: parent.right; bottom: parent.bottom; top: parent.top; topMargin: card.titleBarHeight }
+        id: cardPressObserver
+        anchors.fill: parent
         z: 20
         PointHandler {
             onActiveChanged: {
@@ -283,15 +299,11 @@ FocusScope {
         id: decoration
         property point pressScene
         property bool dragging: false
-        signal dragged(point position)
-
         acceptedButtons: Qt.AllButtons
         preventStealing: true
         onPressed: mouse => {
-            if (mouse.button === Qt.LeftButton) {
+            if (mouse.button === Qt.LeftButton)
                 pressScene = mapToItem(null, mouse.x, mouse.y);
-                card.focusFromPress();
-            }
         }
         onPositionChanged: mouse => {
             if (!Overlay.visible || !(pressedButtons & Qt.LeftButton))
@@ -299,8 +311,6 @@ FocusScope {
             const position = mapToItem(null, mouse.x, mouse.y);
             if (!dragging && Math.max(Math.abs(position.x - pressScene.x), Math.abs(position.y - pressScene.y)) > drag.threshold)
                 dragging = true;
-            if (dragging)
-                dragged(position);
         }
         onReleased: mouse => {
             if (mouse.button === Qt.LeftButton)
@@ -310,31 +320,85 @@ FocusScope {
         onWheel: wheel => wheel.accepted = true
     }
 
-    component ResizeEdge: DecorationDragArea {
+    component ResizeEdge: Item {
         id: edge
         required property int edges
         property rect start
 
         z: 30
         visible: card.resizable
+        containmentMask: QtObject {
+            function contains(point: point): bool {
+                if (point.x < 0 || point.x >= edge.width || point.y < 0 || point.y >= edge.height)
+                    return false;
+                if (closeButton.visible && closeButton.contains(closeButton.mapFromItem(edge, point)))
+                    return false;
+                return !card.shell || card.shell.topmostCard(card.parent, edge.mapToItem(null, point)) === card;
+            }
+        }
 
         HoverHandler {
             cursorShape: (edge.edges === (Qt.LeftEdge | Qt.TopEdge) || edge.edges === (Qt.RightEdge | Qt.BottomEdge)) ? Qt.SizeFDiagCursor
                 : (edge.edges === (Qt.RightEdge | Qt.TopEdge) || edge.edges === (Qt.LeftEdge | Qt.BottomEdge)) ? Qt.SizeBDiagCursor
                 : (edge.edges & (Qt.LeftEdge | Qt.RightEdge)) ? Qt.SizeHorCursor : Qt.SizeVerCursor
         }
-        onDraggingChanged: {
-            if (dragging) {
-                start = Qt.rect(card.x, card.y, card.width, card.height);
-                card.resizeActive = true;
-                card.resizeStarted();
-            } else {
-                card.resizeActive = false;
-                card.resizeFinished(body.width, body.height);
-                card.save();
+        MouseArea {
+            parent: cardPressFallback
+            x: edge.x
+            y: edge.y
+            width: edge.width
+            height: edge.height
+            z: -1
+            visible: edge.visible
+            acceptedButtons: Qt.AllButtons
+            preventStealing: true
+            containmentMask: QtObject {
+                function contains(point: point): bool {
+                    return edge.contains(point) && !card.contains(card.mapFromItem(edge, point));
+                }
+            }
+            onPressed: mouse => {
+                if (mouse.button === Qt.LeftButton)
+                    card.focusFromPress();
+            }
+            onWheel: wheel => wheel.accepted = true
+
+            Item {
+                anchors.fill: parent
+                // Qt must deliver the press to the client or fallback before the DragHandler sees it.
+                z: -1
+                containmentMask: edge.containmentMask
+
+                DragHandler {
+                    enabled: Overlay.visible
+                    target: null
+                    grabPermissions: PointerHandler.CanTakeOverFromItems | PointerHandler.ApprovesCancellation
+
+                    function resize() {
+                        card.resizeFrom(edge.edges, edge.start,
+                                        centroid.scenePosition.x - centroid.scenePressPosition.x,
+                                        centroid.scenePosition.y - centroid.scenePressPosition.y);
+                    }
+
+                    onActiveChanged: {
+                        if (active) {
+                            edge.start = Qt.rect(card.x, card.y, card.width, card.height);
+                            card.resizeActive = true;
+                            card.resizeStarted();
+                            resize();
+                        } else {
+                            card.resizeActive = false;
+                            card.resizeFinished(body.width, body.height);
+                            card.save();
+                        }
+                    }
+                    onCentroidChanged: {
+                        if (active)
+                            resize();
+                    }
+                }
             }
         }
-        onDragged: position => card.resizeFrom(edges, start, position.x - pressScene.x, position.y - pressScene.y)
     }
 
     ResizeEdge { edges: Qt.LeftEdge; x: -card.resizeMargin; y: card.resizeMargin; width: 2 * card.resizeMargin; height: card.height - 2 * card.resizeMargin }

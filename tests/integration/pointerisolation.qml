@@ -55,11 +55,11 @@ OverlayShell {
         }
 
         function cleanupTestCase() {
-            if (finished === 16) {
+            if (finished === 18) {
                 console.log("PASS");
                 Qt.exit(0);
             } else {
-                console.error("FAIL: only " + finished + " of 16 pointer isolation cases passed");
+                console.error("FAIL: only " + finished + " of 18 pointer isolation cases passed");
                 Qt.exit(1);
             }
         }
@@ -238,6 +238,7 @@ OverlayShell {
             const entries = focusEntries;
             mouseMove(canvas, 500, data.y);
             mouseMove(canvas, 530, data.y);
+            mouseWheel(canvas, 500, data.y, 0, 120);
             verify(waitForRendering(canvas));
             compare(mouseFocus, null);
             compare(focusEntries, entries);
@@ -258,6 +259,8 @@ OverlayShell {
                 { tag: "left wheel", x: 103, y: 200, wheel: true },
                 { tag: "right wheel", x: 397, y: 200, wheel: true },
                 { tag: "bottom wheel", x: 250, y: 297, wheel: true },
+                { tag: "right wheel after hover", x: 397, y: 200, wheel: true, fromClient: true },
+                { tag: "right drag", x: 397, y: 200, wheel: false, resize: true },
             ];
         }
 
@@ -278,21 +281,41 @@ OverlayShell {
             tryCompare(card.body.children[0], "height", card.body.height);
             const previousTitle = card.title;
 
+            mouseMove(canvas, 250, 200);
+            tryVerify(() => mouseFocus && mouseFocus.surface === card.xdgSurface.surface);
+            if (!data.fromClient) {
+                mouseMove(canvas, 500, 330);
+                tryCompare(suite, "mouseFocus", null);
+            }
             mouseMove(canvas, data.x, data.y);
-            if (data.wheel)
+            if (data.resize) {
+                mousePress(canvas, data.x, data.y);
+                mouseMove(canvas, data.x + 32, data.y);
+                const resized = card.resizeActive && card.width === 332;
+                mouseRelease(canvas, data.x + 32, data.y);
+                verify(resized, "The front Wayland card should resize");
+                verify(!card.resizeActive);
+            } else if (data.wheel) {
                 mouseWheel(canvas, data.x, data.y, 0, 120);
-            else
+            } else {
                 mouseClick(canvas, data.x, data.y);
+            }
 
             const prefix = data.wheel ? "Wheel " : "Click ";
-            const received = () => card.title !== previousTitle && card.title.startsWith(prefix);
+            const suffix = data.wheel ? " at " + (data.x - card.x) + "," + (data.y - card.y - card.titleBarHeight) : "";
+            const received = () => card.title !== previousTitle && card.title.startsWith(prefix) && card.title.endsWith(suffix);
             try {
-                tryVerify(received, 2000);
+                tryVerify(() => {
+                    shell.processWaylandEvents();
+                    return received();
+                }, 2000);
             } finally {
-                if (!received())
-                    console.error("FAIL: front client received no " + data.tag + " at the inner edge");
+                if (!received()) {
+                    const event = data.resize ? "button release after " : "";
+                    console.error("FAIL: front client received no " + event + data.tag + " at the inner edge");
+                }
             }
-            compare(card.width, 300);
+            compare(card.width, data.resize ? 332 : 300);
             compare(card.height, 200);
             compare(shell.focusCursor, card);
             compare(front.z, rearZ);

@@ -280,8 +280,10 @@ protected:
 
     void wheelEvent(QWheelEvent *event) override
     {
-        if (reportPointer && event->angleDelta().y() == 120)
-            setTitle(QStringLiteral("Wheel %1").arg(++m_pointerEvents));
+        if (reportPointer && event->angleDelta().y() == 120) {
+            const QPoint point = event->position().toPoint();
+            setTitle(QStringLiteral("Wheel %1 at %2,%3").arg(++m_pointerEvents).arg(point.x()).arg(point.y()));
+        }
     }
 
     void paintEvent(QPaintEvent *) override { QPainter(this).fillRect(QRect(QPoint(), size()), Qt::darkCyan); }

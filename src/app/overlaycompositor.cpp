@@ -58,6 +58,11 @@ public:
 
     uint sendMousePressEvent(Qt::MouseButton button) override
     {
+        if (!mouseFocus() || !mouseFocus()->surface())
+            return 0;
+        if (!isButtonPressed())
+            m_pressedButtons.clear();
+        m_pressedButtons.append(button);
         const uint serial = QWaylandPointer::sendMousePressEvent(button);
         if (serial)
             sendFrames(mouseFocus()->surface());
@@ -66,10 +71,19 @@ public:
 
     uint sendMouseReleaseEvent(Qt::MouseButton button) override
     {
+        if (!isButtonPressed() || !m_pressedButtons.removeOne(button))
+            return 0;
         const uint serial = QWaylandPointer::sendMouseReleaseEvent(button);
         if (serial)
             sendFrames(mouseFocus()->surface());
         return serial;
+    }
+
+    void releasePressedButtons()
+    {
+        const auto buttons = m_pressedButtons;
+        for (auto button : buttons)
+            sendMouseReleaseEvent(button);
     }
 
     void sendMouseMoveEvent(QWaylandView *view, const QPointF &local, const QPointF &output) override
@@ -128,6 +142,7 @@ private:
     }
 
     QPointer<QWaylandSurface> m_entered;
+    QList<Qt::MouseButton> m_pressedButtons;
 };
 
 bool hasDataDevice(wl_client *client)
@@ -187,8 +202,12 @@ void OverlayCompositor::clearClientKeyboardFocus()
 
 void OverlayCompositor::clearClientMouseFocus()
 {
-    if (auto *seat = defaultSeat())
+    if (auto *seat = defaultSeat()) {
+        // When a resize takes the grab, Qt Quick will deliver the release to the resize handler.
+        if (auto *pointer = static_cast<OverlayPointer *>(seat->pointer()))
+            pointer->releasePressedButtons();
         seat->setMouseFocus(nullptr);
+    }
 }
 
 void OverlayCompositor::outerClipboardChanged()

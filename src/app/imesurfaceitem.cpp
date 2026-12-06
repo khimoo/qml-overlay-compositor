@@ -6,7 +6,9 @@
 #include <QGuiApplication>
 #include <QInputMethod>
 #include <QQuickWindow>
+#include <QWaylandSeat>
 #include <QWaylandXdgShell>
+#include <QWheelEvent>
 
 ImeSurfaceItem::ImeSurfaceItem(QQuickItem *parent)
     : QWaylandQuickShellSurfaceItem(parent)
@@ -94,6 +96,17 @@ void ImeSurfaceItem::inputMethodEvent(QInputMethodEvent *event)
         return;
     }
     QWaylandQuickShellSurfaceItem::inputMethodEvent(event);
+}
+
+void ImeSurfaceItem::wheelEvent(QWheelEvent *event)
+{
+    if (surface() && inputEventsEnabled() && inputRegionContains(event->position())) {
+        auto *seat = compositor()->seatFor(event);
+        // The resize cursor can claim hover delivery before the surface receives any motion.
+        if (seat->mouseFocus() != view())
+            seat->sendMouseMoveEvent(view(), mapToSurface(event->position()), mapToScene(event->position()));
+    }
+    QWaylandQuickShellSurfaceItem::wheelEvent(event);
 }
 
 void ImeSurfaceItem::watchPopups()

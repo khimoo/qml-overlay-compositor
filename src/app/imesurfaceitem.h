@@ -36,6 +36,7 @@ signals:
 
 protected:
     void inputMethodEvent(QInputMethodEvent *event) override;
+    void wheelEvent(QWheelEvent *event) override;
 
 private:
     TextInputV3 *activeTextInput() const;

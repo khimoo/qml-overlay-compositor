@@ -119,11 +119,10 @@ bool OverlayDismissalFilter::handleMouse(QQuickWindow *window, QQuickItem *canva
 bool OverlayDismissalFilter::eventFilter(QObject *watched, QEvent *event)
 {
     const auto type = event->type();
-    // Qt Quick can synthesize hover at frame time even with a card's DragHandler grabbing
-    // the pointer. Filter at delivery to the Wayland item (including popups and subsurfaces),
-    // not at the window, so the card handlers still see movement.
+    // Frame-time hover and wheel delivery can give a Wayland item mouse focus during a card drag.
+    // Filter at the Wayland item so card handlers still see the pointer move.
     if (!m_interactingCards.isEmpty()
-        && (type == QEvent::MouseMove || type == QEvent::HoverEnter || type == QEvent::HoverMove)
+        && (type == QEvent::MouseMove || type == QEvent::HoverEnter || type == QEvent::HoverMove || type == QEvent::Wheel)
         && qobject_cast<QWaylandQuickItem *>(watched)) {
         event->accept();
         return true;

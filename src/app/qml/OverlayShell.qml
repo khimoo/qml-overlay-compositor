@@ -36,7 +36,7 @@ OverlayCompositor {
             if (card.parent !== canvas || !card.visible)
                 continue;
             if (scenePosition !== undefined
-                && (!card.enabled || !card.contains(card.mapFromItem(null, scenePosition))))
+                && (!card.enabled || !card.containsPointer(scenePosition)))
                 continue;
             if (!top || card.z >= top.z)
                 top = card;
