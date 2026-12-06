@@ -100,7 +100,7 @@ OverlayShell {
             // A click ends the cycle on first, then makes the clicked card the most recent.
             mouseClick(second);
             compare(shell.focusCursor, second);
-            compare(second.z, shell.topZ);
+            verifyFocus(second, otherInput);
             command("focus-next", "visible");
             verifyFocus(first, input);
             // Idle for longer than the commit timeout: first becomes the most recent card.

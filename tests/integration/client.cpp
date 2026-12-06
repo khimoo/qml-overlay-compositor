@@ -10,6 +10,8 @@
 
 #include <wayland-client.h>
 
+#include "qwayland-text-input-unstable-v3.h"
+
 #include <cstring>
 #include <memory>
 
@@ -131,6 +133,63 @@ private:
     bool m_wheel = false;
     bool m_step = false;
 };
+
+class TextInputProbe : public QtWayland::zwp_text_input_v3
+{
+public:
+    explicit TextInputProbe(QWindow &window)
+        : m_window(window)
+    {
+    }
+
+    bool start(wl_display *display)
+    {
+        struct Globals {
+            wl_seat *seat = nullptr;
+            zwp_text_input_manager_v3 *manager = nullptr;
+        } globals;
+        static const wl_registry_listener listeners{
+            [](void *data, wl_registry *registry, uint32_t name, const char *interface, uint32_t) {
+                auto &bound = *static_cast<Globals *>(data);
+                if (std::strcmp(interface, wl_seat_interface.name) == 0)
+                    bound.seat = static_cast<wl_seat *>(wl_registry_bind(registry, name, &wl_seat_interface, 1));
+                if (std::strcmp(interface, zwp_text_input_manager_v3_interface.name) == 0)
+                    bound.manager = static_cast<zwp_text_input_manager_v3 *>(
+                        wl_registry_bind(registry, name, &zwp_text_input_manager_v3_interface, 1));
+            },
+            [](void *, wl_registry *, uint32_t) {},
+        };
+        const std::unique_ptr<wl_registry, decltype(&wl_registry_destroy)> registry{
+            wl_display_get_registry(display), wl_registry_destroy,
+        };
+        wl_registry_add_listener(registry.get(), &listeners, &globals);
+        if (wl_display_roundtrip(display) >= 0 && globals.seat && globals.manager)
+            init(zwp_text_input_manager_v3_get_text_input(globals.manager, globals.seat));
+        if (globals.manager)
+            zwp_text_input_manager_v3_destroy(globals.manager);
+        if (globals.seat)
+            wl_seat_destroy(globals.seat);
+        return isInitialized();
+    }
+
+    ~TextInputProbe() override
+    {
+        if (isInitialized())
+            destroy();
+    }
+
+protected:
+    void zwp_text_input_v3_enter(wl_surface *) override
+    {
+        enable();
+        set_surrounding_text(QStringLiteral("text input before window focus"), 30, 30);
+        commit();
+        m_window.setTitle(QStringLiteral("IME enabled"));
+    }
+
+private:
+    QWindow &m_window;
+};
 } // namespace
 
 class Window : public QRasterWindow
@@ -180,6 +239,12 @@ int main(int argc, char **argv)
         return 1;
     app.setDesktopFileName(QStringLiteral("org.example.QocClient"));
     Window window;
+    TextInputProbe textInputProbe(window);
+    if (qEnvironmentVariableIsSet("QOC_TEST_IME")
+        && !textInputProbe.start(app.nativeInterface<QNativeInterface::QWaylandApplication>()->display())) {
+        qCritical("Could not bind text-input-v3");
+        return 1;
+    }
     window.setTitle(qEnvironmentVariable("QOC_TEST_TITLE", QStringLiteral("qoc-test-client")));
     window.resize(200, 150);
     Window dialog;
