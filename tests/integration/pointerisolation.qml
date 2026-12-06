@@ -460,7 +460,7 @@ OverlayShell {
             }, 2000, "The pressed client should receive the button release");
             ++finished;
         }
-    
+
         function test_clickAfterPressedSurfaceVanishesAndCardMoves() {
             const clicked = shell.embedded;
             const canvas = front.parent;
