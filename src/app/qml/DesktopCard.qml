@@ -24,6 +24,7 @@ FocusScope {
     property int minimumWidth: 160
     property int minimumHeight: 100
     property bool resizable: true
+    property bool closable: false
 
     default property alias content: body.data
     readonly property alias body: body
@@ -45,6 +46,7 @@ FocusScope {
     signal resizeStarted()
     signal resizing(int bodyWidth, int bodyHeight)
     signal resizeFinished(int bodyWidth, int bodyHeight)
+    signal closeRequested()
 
     function focusForKeyboard() {
         shell.clearClientKeyboardFocus();
@@ -168,12 +170,49 @@ FocusScope {
             height: card.titleBarHeight
 
             Text {
-                anchors { left: parent.left; right: parent.right; verticalCenter: parent.verticalCenter; leftMargin: 12; rightMargin: 8 }
+                anchors {
+                    left: parent.left
+                    right: closeButton.visible ? closeButton.left : parent.right
+                    verticalCenter: parent.verticalCenter
+                    leftMargin: 12
+                    rightMargin: 8
+                }
                 text: card.title
                 color: card.titleColor
                 elide: Text.ElideRight
                 font.pixelSize: 13
                 font.bold: true
+            }
+
+            MouseArea {
+                id: closeButton
+                anchors { right: parent.right; verticalCenter: parent.verticalCenter; rightMargin: card.resizeMargin + 2 }
+                width: height
+                height: Math.min(parent.height, 22)
+                visible: card.closable
+                hoverEnabled: true
+                preventStealing: true
+                cursorShape: Qt.PointingHandCursor
+
+                Accessible.role: Accessible.Button
+                Accessible.name: qsTr("Close window")
+                Accessible.onPressAction: card.closeRequested()
+                onPressed: card.focusFromPress()
+                onClicked: card.closeRequested()
+
+                Rectangle {
+                    anchors.fill: parent
+                    radius: 4
+                    color: closeButton.pressed ? Qt.rgba(1, 1, 1, 0.2)
+                        : closeButton.containsMouse ? Qt.rgba(1, 1, 1, 0.12) : "transparent"
+                }
+
+                Text {
+                    anchors.centerIn: parent
+                    text: "×"
+                    color: card.titleColor
+                    font.pixelSize: 16
+                }
             }
 
             onDraggingChanged: {

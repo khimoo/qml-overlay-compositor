@@ -10,7 +10,9 @@ DesktopCard {
     required property XdgToplevel toplevel
 
     title: toplevel ? (toplevel.title || toplevel.appId || qsTr("Untitled window")) : ""
+    closable: true
     readonly property string appId: toplevel ? toplevel.appId : ""
+    onCloseRequested: toplevel?.sendClose()
 
     transientDepth: {
         let depth = 0;
