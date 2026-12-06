@@ -98,6 +98,7 @@ public:
     // Turns a window into a full-screen layer-shell overlay on `screen`. Call before it is shown.
     Q_INVOKABLE void configureOverlayWindow(QQuickWindow *window, QScreen *screen, QQuickItem *canvas);
     Q_INVOKABLE void focusOverlayWindow(QQuickWindow *window);
+    Q_INVOKABLE void focusOverlayWindowFromPointer(QQuickWindow *window);
     void releaseOverlayFocusUnless(QQuickWindow *window);
     Q_INVOKABLE void setCardInteracting(QQuickItem *card, bool active);
     // One focus-next/prev step over `candidates` (registration order); see qoc::FocusSwitcher.

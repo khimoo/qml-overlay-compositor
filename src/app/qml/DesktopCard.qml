@@ -63,7 +63,7 @@ FocusScope {
         if (!shell)
             return;
         Overlay.useCard(card);
-        shell.focusCard(card);
+        shell.focusCardFromPointer(card);
     }
 
     function containsPointer(scenePosition) {

@@ -62,6 +62,13 @@ OverlayCompositor {
         Overlay.focusOverlayWindow(card.Window.window);
     }
 
+    function focusCardFromPointer(card) {
+        focusCursor = card;
+        raise(card);
+        card.focusForKeyboard();
+        Overlay.focusOverlayWindowFromPointer(card.Window.window);
+    }
+
     function focusDefaultCard() {
         if (!Overlay.visible || focusCursor || Overlay.defaultFocusAppId === "")
             return;

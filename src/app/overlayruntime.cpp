@@ -41,24 +41,43 @@ QScreen *reclaimTarget()
     return screens.isEmpty() ? nullptr : screens.first();
 }
 
-void focusNiriOutput(const QScreen &screen, const QString &display)
+QByteArray niriRequest(const QString &path, const QByteArray &payload)
 {
     constexpr int timeoutMs = 50;
+    QLocalSocket socket;
+    socket.connectToServer(path);
+    if (socket.state() != QLocalSocket::ConnectedState && !socket.waitForConnected(timeoutMs))
+        return {};
+    socket.write(payload);
+    if (socket.bytesToWrite() > 0 && !socket.waitForBytesWritten(timeoutMs))
+        return {};
+    QByteArray reply;
+    while (!reply.contains('\n')) {
+        if (!socket.waitForReadyRead(timeoutMs))
+            break;
+        reply.append(socket.readAll());
+    }
+    return reply;
+}
+
+void focusNiriOutput(const QScreen &screen, const QString &display)
+{
     const QString path = qEnvironmentVariable("NIRI_SOCKET");
     // Do not send actions to a parent Niri when running under a different nested compositor.
     if (display.isEmpty() || !QFileInfo(path).fileName().startsWith(
             QStringLiteral("niri.") + QFileInfo(display).fileName() + u'.'))
         return;
+    // Niri's FocusMonitor always warps the cursor to output center; skip it when already focused.
+    const QByteArray focusedReply = niriRequest(path, QByteArrayLiteral("\"FocusedOutput\"\n"));
+    const QJsonObject focused = QJsonDocument::fromJson(focusedReply).object()
+                                    .value(QStringLiteral("Ok")).toObject()
+                                    .value(QStringLiteral("FocusedOutput")).toObject();
+    if (focused.value(QStringLiteral("name")).toString() == screen.name())
+        return;
     const QJsonObject request{{QStringLiteral("Action"), QJsonObject{
         {QStringLiteral("FocusMonitor"), QJsonObject{{QStringLiteral("output"), screen.name()}}},
     }}};
-    QLocalSocket socket;
-    socket.connectToServer(path);
-    if (socket.state() != QLocalSocket::ConnectedState && !socket.waitForConnected(timeoutMs))
-        return;
-    socket.write(QJsonDocument(request).toJson(QJsonDocument::Compact) + '\n');
-    if (socket.bytesToWrite() == 0 || socket.waitForBytesWritten(timeoutMs))
-        socket.waitForReadyRead(timeoutMs);
+    niriRequest(path, QJsonDocument(request).toJson(QJsonDocument::Compact) + '\n');
 }
 } // namespace
 
@@ -333,8 +352,21 @@ void OverlayRuntime::focusOverlayWindow(QQuickWindow *window)
         window->update();
     }
     // Niri only checks layer surfaces on the focused output.
-    if (newTarget || !window->isActive())
+    if (!window->isActive())
         focusNiriOutput(*screen, m_options.outerWaylandDisplay);
+}
+
+void OverlayRuntime::focusOverlayWindowFromPointer(QQuickWindow *window)
+{
+    if (!m_visible || !overlayScreen(window))
+        return;
+    if (!QGuiApplication::platformName().startsWith(QLatin1StringView("wayland"))) {
+        window->requestActivate();
+        return;
+    }
+    // On Wayland, Niri already moves active output and on-demand layer focus on pointer press
+    // without warping the cursor; sending FocusMonitor here would center the cursor.
+    releaseOverlayFocusUnless(window);
 }
 
 void OverlayRuntime::releaseOverlayFocus()
