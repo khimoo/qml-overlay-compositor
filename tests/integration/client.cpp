@@ -6,6 +6,7 @@
 #include <QPainter>
 #include <QRasterWindow>
 #include <QTimer>
+#include <QtGui/qguiapplication_platform.h>
 
 #include <wayland-client.h>
 
@@ -54,6 +55,82 @@ bool checkBufferGlobals()
     }
     return true;
 }
+
+class PointerFrameProbe
+{
+public:
+    bool start(wl_display *display)
+    {
+        const wl_registry_listener globals{
+            [](void *data, wl_registry *registry, uint32_t name, const char *interface, uint32_t version) {
+                auto &probe = *static_cast<PointerFrameProbe *>(data);
+                if (std::strcmp(interface, wl_seat_interface.name) != 0)
+                    return;
+                qInfo("wl_seat advertised version %u", version);
+                if (version >= 5 && !probe.m_seat)
+                    probe.m_seat = static_cast<wl_seat *>(wl_registry_bind(registry, name, &wl_seat_interface, 5));
+            },
+            [](void *, wl_registry *, uint32_t) {},
+        };
+        const std::unique_ptr<wl_registry, decltype(&wl_registry_destroy)> registry{
+            wl_display_get_registry(display), wl_registry_destroy,
+        };
+        wl_registry_add_listener(registry.get(), &globals, this);
+        if (wl_display_roundtrip(display) < 0 || !m_seat) {
+            qCritical("Expected wl_seat version 5 or newer");
+            return false;
+        }
+
+        static const wl_seat_listener seatEvents{
+            [](void *, wl_seat *, uint32_t) {},
+            [](void *, wl_seat *, const char *) {},
+        };
+        wl_seat_add_listener(m_seat, &seatEvents, nullptr);
+        static const wl_pointer_listener pointerEvents{
+            .enter = [](void *, wl_pointer *, uint32_t, wl_surface *, wl_fixed_t, wl_fixed_t) {},
+            .leave = [](void *, wl_pointer *, uint32_t, wl_surface *) {},
+            .motion = [](void *, wl_pointer *, uint32_t, wl_fixed_t, wl_fixed_t) {},
+            .button = [](void *, wl_pointer *, uint32_t, uint32_t, uint32_t, uint32_t) {},
+            .axis = [](void *data, wl_pointer *, uint32_t, uint32_t axis, wl_fixed_t value) {
+                auto &probe = *static_cast<PointerFrameProbe *>(data);
+                probe.m_axis = axis == WL_POINTER_AXIS_VERTICAL_SCROLL && wl_fixed_to_int(value) == -10;
+            },
+            .frame = [](void *data, wl_pointer *) {
+                auto &probe = *static_cast<PointerFrameProbe *>(data);
+                if (probe.m_axis && probe.m_wheel && probe.m_step) {
+                    qInfo("Received wl_pointer.frame with wheel source, discrete step and axis");
+                    QCoreApplication::exit(0);
+                }
+                probe.m_axis = probe.m_wheel = probe.m_step = false;
+            },
+            .axis_source = [](void *data, wl_pointer *, uint32_t source) {
+                static_cast<PointerFrameProbe *>(data)->m_wheel = source == WL_POINTER_AXIS_SOURCE_WHEEL;
+            },
+            .axis_stop = [](void *, wl_pointer *, uint32_t, uint32_t) {},
+            .axis_discrete = [](void *data, wl_pointer *, uint32_t axis, int32_t step) {
+                static_cast<PointerFrameProbe *>(data)->m_step = axis == WL_POINTER_AXIS_VERTICAL_SCROLL && step == -1;
+            },
+        };
+        m_pointer = wl_seat_get_pointer(m_seat);
+        wl_pointer_add_listener(m_pointer, &pointerEvents, this);
+        return wl_display_roundtrip(display) >= 0;
+    }
+
+    ~PointerFrameProbe()
+    {
+        if (m_pointer)
+            wl_pointer_release(m_pointer);
+        if (m_seat)
+            wl_seat_destroy(m_seat);
+    }
+
+private:
+    wl_seat *m_seat = nullptr;
+    wl_pointer *m_pointer = nullptr;
+    bool m_axis = false;
+    bool m_wheel = false;
+    bool m_step = false;
+};
 } // namespace
 
 class Window : public QRasterWindow
@@ -97,6 +174,10 @@ int main(int argc, char **argv)
     if (qEnvironmentVariableIsSet("QOC_TEST_NO_DMABUF") && !checkBufferGlobals())
         return 1;
     QGuiApplication app(argc, argv);
+    PointerFrameProbe pointerProbe;
+    const bool testPointer = qEnvironmentVariableIsSet("QOC_TEST_POINTER");
+    if (testPointer && !pointerProbe.start(app.nativeInterface<QNativeInterface::QWaylandApplication>()->display()))
+        return 1;
     app.setDesktopFileName(QStringLiteral("org.example.QocClient"));
     Window window;
     window.setTitle(qEnvironmentVariable("QOC_TEST_TITLE", QStringLiteral("qoc-test-client")));
@@ -128,6 +209,8 @@ int main(int argc, char **argv)
     }
     QTimer::singleShot(qEnvironmentVariableIntValue("QOC_TEST_SHOW_DELAY"), &window, &QWindow::show);
     // Also terminate a forked client if the compositor test fails before closing it.
-    QTimer::singleShot(20000, &app, [] { QCoreApplication::exit(qEnvironmentVariableIsSet("QOC_TEST_PASTE") ? 1 : 0); });
+    QTimer::singleShot(20000, &app, [testPointer] {
+        QCoreApplication::exit(testPointer || qEnvironmentVariableIsSet("QOC_TEST_PASTE") ? 1 : 0);
+    });
     return app.exec();
 }

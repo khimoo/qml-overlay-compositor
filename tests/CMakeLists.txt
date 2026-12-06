@@ -40,7 +40,7 @@ set_tests_properties(integration_crossoutput PROPERTIES
     ENVIRONMENT "QT_QPA_PLATFORM=offscreen:configfile=${CMAKE_CURRENT_SOURCE_DIR}/integration/twoscreens.json;QT_QUICK_BACKEND=software;QT_FORCE_STDERR_LOGGING=1;XDG_RUNTIME_DIR=${CMAKE_CURRENT_BINARY_DIR}/runtime-xout;XDG_STATE_HOME=${CMAKE_CURRENT_BINARY_DIR}/state-crossoutput"
     FIXTURES_REQUIRED runtime_dir)
 add_test(NAME integration_runtime_dir
-    COMMAND sh -c "mkdir -p runtime runtime-xout runtime-dismissal runtime-focus runtime-clipboard runtime-apps runtime-ptr && chmod 700 runtime runtime-xout runtime-dismissal runtime-focus runtime-clipboard runtime-apps runtime-ptr")
+    COMMAND sh -c "mkdir -p runtime runtime-xout runtime-dismissal runtime-focus runtime-clipboard runtime-apps runtime-ptr runtime-frames && chmod 700 runtime runtime-xout runtime-dismissal runtime-focus runtime-clipboard runtime-apps runtime-ptr runtime-frames")
 set_tests_properties(integration_runtime_dir PROPERTIES FIXTURES_SETUP runtime_dir)
 
 add_test(NAME integration_focus
@@ -82,6 +82,17 @@ set_tests_properties(integration_pointerisolation PROPERTIES
     TIMEOUT 30
     PASS_REGULAR_EXPRESSION "qml: PASS"
     ENVIRONMENT "QT_QPA_PLATFORM=offscreen:configfile=${CMAKE_CURRENT_SOURCE_DIR}/integration/twoscreens.json;QT_QUICK_BACKEND=software;QT_QUICK_FRAME_SYNCHRONOUS_HOVER_INTERVAL=0;QT_FORCE_STDERR_LOGGING=1;XDG_RUNTIME_DIR=${CMAKE_CURRENT_BINARY_DIR}/runtime-ptr;XDG_STATE_HOME=${CMAKE_CURRENT_BINARY_DIR}/state-pointerisolation;QOC_TEST_CLIENT=$<TARGET_FILE:qoc_test_client>"
+    FIXTURES_REQUIRED runtime_dir)
+
+add_test(NAME integration_pointerframes
+    COMMAND ${CMAKE_COMMAND} -E env --unset=QT_WAYLAND_HARDWARE_INTEGRATION
+            --unset=QT_WAYLAND_CLIENT_BUFFER_INTEGRATION
+            $<TARGET_FILE:qml-overlay-compositor> --show --socket-name qoc-pointerframes
+            --config ${CMAKE_CURRENT_SOURCE_DIR}/integration/pointerframes.qml)
+set_tests_properties(integration_pointerframes PROPERTIES
+    TIMEOUT 30
+    PASS_REGULAR_EXPRESSION "qml: PASS"
+    ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software;QT_FORCE_STDERR_LOGGING=1;XDG_RUNTIME_DIR=${CMAKE_CURRENT_BINARY_DIR}/runtime-frames;XDG_STATE_HOME=${CMAKE_CURRENT_BINARY_DIR}/state-pointerframes;QOC_TEST_CLIENT=$<TARGET_FILE:qoc_test_client>"
     FIXTURES_REQUIRED runtime_dir)
 
 # The real wl-clipboard tools: they map a window unless the compositor offers data control.
