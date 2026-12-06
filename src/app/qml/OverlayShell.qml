@@ -30,10 +30,15 @@ OverlayCompositor {
         focusCard(card);
     }
 
-    function topmostCard(canvas) {
+    function topmostCard(canvas, scenePosition) {
         let top = null;
         for (const card of cards) {
-            if (card.parent === canvas && card.visible && (!top || card.z >= top.z))
+            if (card.parent !== canvas || !card.visible)
+                continue;
+            if (scenePosition !== undefined
+                && (!card.enabled || !card.contains(card.mapFromItem(null, scenePosition))))
+                continue;
+            if (!top || card.z >= top.z)
                 top = card;
         }
         return top;

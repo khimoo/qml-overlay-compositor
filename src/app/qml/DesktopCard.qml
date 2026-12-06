@@ -273,7 +273,7 @@ FocusScope {
         z: 20
         PointHandler {
             onActiveChanged: {
-                if (active)
+                if (active && card.shell?.topmostCard(card.parent, point.scenePosition) === card)
                     card.focusFromPress();
             }
         }
