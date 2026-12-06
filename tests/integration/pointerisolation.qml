@@ -15,6 +15,14 @@ OverlayShell {
         x: 100; y: 100; width: 300; height: 200
     }
 
+    Component {
+        id: draggableWidget
+        Item {
+            anchors.fill: parent
+            DragHandler { target: null }
+        }
+    }
+
     ManagedApp {
         command: ["sh", "-c", "exec \"$QOC_TEST_CLIENT\""]
         restartOnCrash: false
@@ -46,16 +54,25 @@ OverlayShell {
         }
 
         function cleanupTestCase() {
-            if (finished === 8) {
+            if (finished === 9) {
                 console.log("PASS");
                 Qt.exit(0);
             } else {
-                console.error("FAIL: only " + finished + " of 8 pointer isolation cases passed");
+                console.error("FAIL: only " + finished + " of 9 pointer isolation cases passed");
                 Qt.exit(1);
             }
         }
 
-        function test_clickOverlap() {
+        function test_clickOverlap_data() {
+            return [
+                { tag: "plain body", draggable: false },
+                { tag: "body with a drag handler", draggable: true },
+            ];
+        }
+
+        function test_clickOverlap(data) {
+            if (data.draggable)
+                verify(createTemporaryObject(draggableWidget, front.body));
             const embedded = shell.embedded;
             embedded.output = front.output;
             shell.placeCard(embedded);
