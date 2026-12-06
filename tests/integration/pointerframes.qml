@@ -26,7 +26,10 @@ OverlayShell {
             tryVerify(() => body.Window.window && body.Window.window.visible);
             mouseMove(body, 100, 100);
             mouseWheel(body, 100, 100, 0, 120);
-            tryCompare(client, "running", false);
+            tryVerify(() => {
+                shell.processWaylandEvents();
+                return !client.running;
+            });
             compare(client.lastError, "");
             finished = true;
         }
