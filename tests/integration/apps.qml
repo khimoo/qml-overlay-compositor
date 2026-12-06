@@ -26,11 +26,21 @@ OverlayShell {
         autoStart: false
         restartOnCrash: false
     }
+    // A Loader completes its item before the compositor around it has opened its socket.
+    property bool startedBeforeDisplay: false
+    Loader {
+        id: loaded
+        sourceComponent: ManagedApp {
+            restartOnCrash: false
+            command: ["sh", "-c", 'test -S "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY" && test -z "${DISPLAY+set}${XAUTHORITY+set}"']
+            onRunningChanged: if (running && !shell.created) shell.startedBeforeDisplay = true
+        }
+    }
 
     TestCase {
         name: "apps"
         when: sleeper.running
-        property bool finished: false
+        property int passed: 0
 
         // The reply's keys are sorted, as QJsonObject stores them.
         function apps(client, sleeper) {
@@ -48,6 +58,13 @@ OverlayShell {
             tryCompare(ctl, "running", false);
             const expected = status === 0 ? "" : `sh exited (${status})`;
             compare(ctl.lastError, expected, args.join(" "));
+        }
+
+        function test_autoStartWaitsForTheNestedDisplayAndHidesX11() {
+            tryCompare(loaded.item, "running", false);
+            compare(loaded.item.lastError, "");
+            verify(!shell.startedBeforeDisplay);
+            ++passed;
         }
 
         function test_listAndToggle() {
@@ -74,11 +91,12 @@ OverlayShell {
             ctlReplies(["toggle-app"], "", 2);
             ctlReplies(["toggle-app", "client sleeper"], "", 2);
             verify(!client.running);
-            finished = true;
+            ++passed;
         }
 
         // TestCase calls Qt.quit() after this, which replaces the exit code; ctest matches PASS.
         function cleanupTestCase() {
+            const finished = passed === 2;
             if (finished)
                 console.log("PASS");
             Qt.exit(finished ? 0 : 1);

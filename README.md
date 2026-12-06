@@ -20,7 +20,7 @@ Niri などの Wayland コンポジタの上に、キー 1 回で開閉できる
 - オーバーレイ: 接続中の画面ごとに `wlr-layer-shell` の overlay 層ウィンドウを 1 枚作ります（LayerShellQt）。各ウィンドウは入れ子コンポジタの `WaylandOutput` です。開閉は全画面一括です。
 - 入れ子コンポジタ: `QtWaylandCompositor` に `xdg-shell` と `xdg-decoration`（サーバー側装飾を要求し、クライアント側のタイトルバーを消す）を載せ、ソケット `qml-overlay-0` を公開します。
 - 日本語入力: `zwp_text_input_manager_v3` を自前の拡張として実装しています。内側クライアントの `enable` / `set_surrounding_text` / `set_cursor_rectangle` / `commit` などを、外側ウィンドウの `QInputMethod`（Niri 上の fcitx5）への問い合わせ応答に変換し、確定文字列と preedit を内側へ返します。UTF-8 のバイトオフセットと QString の文字位置の変換、preedit 内のカーソル位置もここで扱います。
-- クリップボード: 外側の `QClipboard` と内側の選択（retained selection）を双方向に写します。自分が書いた内容がもう一方から戻ってきた場合は送り返しません。外側へ写す MIME 型は `text/plain`、`text/html`、`text/uri-list`、`image/png` です。
+- クリップボード: 外側の `QClipboard` と内側の選択（retained selection）を双方向に写します。両側がすでに同じ内容を持っている場合は写しません。写す MIME 型は `text/plain;charset=utf-8`、`text/plain`、`text/html`、`text/uri-list`、`image/png` で、テキストには必ず `text/plain;charset=utf-8` を付けます。外側の選択が変わったときにフォーカスのなかった内側のクライアントにも、フォーカスを得た時点でその選択を送ります。
 - クリップボードツール: `zwlr_data_control_manager_v1`（wlr-data-control-unstable-v1、バージョン 1）を実装しています。`wl-copy` / `wl-paste` やクリップボードマネージャは、ウィンドウを出さずに内側の選択を読み書きできます。ここで設定した選択は内側の他のクライアントと外側のクリップボードにも写ります。プライマリ選択と、選択を空にする要求には対応していません。
 - 外部リンク: 内側で起動するアプリには `OUTER_WAYLAND_DISPLAY` を渡し、`PATH` の先頭に `xdg-open` のラッパーを置きます。ラッパーは `WAYLAND_DISPLAY` を外側に戻してから本物の `xdg-open` を実行するので、リンクは外側のブラウザで開きます。
 - IPC: `$XDG_RUNTIME_DIR/qml-overlay-compositor/control.sock` で待ち受けます。
@@ -112,7 +112,7 @@ OverlayShell {
 `Overlay.defaultFocusAppId` は既定で空です。設定すると、オーバーレイを開いたとき、その `app_id` を持つ表示可能なウィンドウのうち、最初に登録されたカードにフォーカスします。該当カードがなければフォーカスは指定しません。
 
 `DesktopCard` は任意の QML を中に置けるカード枠です。タイトルバーのドラッグで移動、縁のドラッグでリサイズ、クリックで最前面に来ます。ドラッグ中にポインタが隣の画面に入ると、カードはその画面へ移ります。フォーカス巡回で入力欄に直接フォーカスさせたい場合は、入力欄に `focus: true` を設定できます。
-`ManagedApp` は `command` を内側の `WAYLAND_DISPLAY` で起動するだけです。`autoStart: false` にすると、起動時には実行せず `toggle-app` を待ちます。`name` は `apps` と `toggle-app` で使う名前で（QML では `id` が予約されているため `name` です）、`label` は一覧に出す表示名です。`OverlayShell` は起動元に関係なく、内側の `xdg-shell` に実際に表示されたトップレベルウィンドウごとに 1 枚のカードを並べます。カードに閉じるボタンはありません。アプリ側でウィンドウを閉じるとカードは消えます。リサイズ中の configure は既定で 50 ms に 1 回に間引きます。
+`ManagedApp` は `command` を内側の `WAYLAND_DISPLAY` で起動するだけです。コンポジタが内側のソケットを開く前に起動を求められた場合（`Loader` や `Instantiator` の中の `ManagedApp` など）は、ソケットを開くまで起動を待ちます。`autoStart: false` にすると、起動時には実行せず `toggle-app` を待ちます。`name` は `apps` と `toggle-app` で使う名前で（QML では `id` が予約されているため `name` です）、`label` は一覧に出す表示名です。`OverlayShell` は起動元に関係なく、内側の `xdg-shell` に実際に表示されたトップレベルウィンドウごとに 1 枚のカードを並べます。カードに閉じるボタンはありません。アプリ側でウィンドウを閉じるとカードは消えます。リサイズ中の configure は既定で 50 ms に 1 回に間引きます。
 
 旧設定から移行する場合は、`ManagedApp` から `cardId`、`appId`、`output`、座標・サイズなどカード用のプロパティを取り除いてください。`OverlayShell.unmanagedCard` の指定も不要です。旧 `cardId` の配置を引き継ぎたい場合は、コンポジタを停止してから `layout.json` のキーを実際の `app_id`（例: `foot`）に変更してください。
 
@@ -147,5 +147,5 @@ OverlayShell {
 - Wayland では外側のクリップボードの変更はフォーカスのあるクライアントにしか通知されません。オーバーレイを閉じている間に外でコピーした内容は、オーバーレイを開いてフォーカスを得た時点で内側に写る想定ですが、実機では未確認です。
 - クライアントからの移動要求（独自タイトルバーのドラッグ）はカードごと動かしますが、元の画面の外へは出ません。クライアントからのリサイズ要求には従いません。
 - 単一インスタンスのアプリ（Thunderbird、Discord など）は、外側ですでに起動していると内側では開かず、外側のインスタンスに処理を渡します。
-- `ManagedApp` は X11 へ逃げないよう `GDK_BACKEND=wayland` などを設定しますが、`DISPLAY` は残すので、X11 専用アプリは外側に表示されます。
+- `ManagedApp` は X11 へ逃げないよう `GDK_BACKEND=wayland` などを設定し、`DISPLAY` と `XAUTHORITY` を外します。X11 専用アプリは起動できません。
 - Nix でビルドした本体は Qt の環境変数（`QT_PLUGIN_PATH` など）を設定したラッパーから起動されるため、内側で起動する Qt アプリにもその値が引き継がれます。

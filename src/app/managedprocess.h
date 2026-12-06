@@ -7,7 +7,8 @@
 #include <QTimer>
 
 // A child process started with the overlay's Wayland display, optionally restarted when it
-// crashes. A clean exit (status 0) is taken as the user closing the app and is not restarted.
+// crashes. A start requested before the compositor listens on that display waits for it.
+// A clean exit (status 0) is taken as the user closing the app and is not restarted.
 // A process with a `name` is listed by `qml-overlay-ctl apps` and started or stopped by `toggle-app`.
 class ManagedProcess : public QObject
 {
@@ -57,6 +58,8 @@ private:
     QVariantMap m_environment;
     bool m_restartOnCrash = true;
     bool m_stopping = false;
+    // start() was called before the nested display existed.
+    bool m_startPending = false;
     int m_restartDelayMs;
     QString m_lastError;
     QProcess m_process;

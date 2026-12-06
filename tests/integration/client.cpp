@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Minimal shm Wayland client for the integration test.
+#include <QClipboard>
 #include <QGuiApplication>
+#include <QMimeData>
 #include <QPainter>
 #include <QRasterWindow>
 #include <QTimer>
@@ -59,11 +61,16 @@ class Window : public QRasterWindow
 public:
     QWindow *dialog = nullptr;
     QWindow *popup = nullptr;
+    QString copyText;
 
 protected:
     void exposeEvent(QExposeEvent *event) override
     {
         QRasterWindow::exposeEvent(event);
+        if (!copyText.isEmpty() && isExposed()) {
+            QGuiApplication::clipboard()->setText(copyText);
+            copyText.clear();
+        }
         if (dialog && isExposed()) {
             QTimer::singleShot(0, dialog, &QWindow::show);
             dialog = nullptr;
@@ -106,8 +113,21 @@ int main(int argc, char **argv)
         window.popup = &popup;
         window.dialog = &dialog;
     }
+    window.copyText = qEnvironmentVariable("QOC_TEST_COPY");
+    // Exits with 0 once the selection offered to this client carries the expected UTF-8 text.
+    if (const QByteArray expected = qgetenv("QOC_TEST_PASTE"); !expected.isEmpty()) {
+        const auto check = [expected] {
+            const QMimeData *data = QGuiApplication::clipboard()->mimeData();
+            const QByteArray utf8 = data ? data->data(QStringLiteral("text/plain;charset=utf-8")) : QByteArray();
+            qInfo("clipboard offers %s with UTF-8 text \"%s\"",
+                  data ? qPrintable(data->formats().join(u' ')) : "nothing", utf8.constData());
+            if (utf8 == expected)
+                QCoreApplication::exit(0);
+        };
+        QObject::connect(QGuiApplication::clipboard(), &QClipboard::dataChanged, &app, check);
+    }
     QTimer::singleShot(qEnvironmentVariableIntValue("QOC_TEST_SHOW_DELAY"), &window, &QWindow::show);
     // Also terminate a forked client if the compositor test fails before closing it.
-    QTimer::singleShot(20000, &app, &QCoreApplication::quit);
+    QTimer::singleShot(20000, &app, [] { QCoreApplication::exit(qEnvironmentVariableIsSet("QOC_TEST_PASTE") ? 1 : 0); });
     return app.exec();
 }

@@ -30,8 +30,13 @@ ManagedProcess::ManagedProcess(QObject *parent)
             setLastError(m_process.errorString());
     });
     m_process.setProcessChannelMode(QProcess::ForwardedChannels);
-    if (OverlayRuntime *runtime = OverlayRuntime::instance())
+    if (OverlayRuntime *runtime = OverlayRuntime::instance()) {
         runtime->registerProcess(this);
+        connect(runtime, &OverlayRuntime::nestedDisplayReady, this, [this] {
+            if (m_startPending)
+                start();
+        });
+    }
 }
 
 ManagedProcess::~ManagedProcess()
@@ -64,7 +69,11 @@ void ManagedProcess::start()
     if (isRunning() || m_command.isEmpty())
         return;
     m_stopping = false;
-    QProcessEnvironment env = OverlayRuntime::instance()->childEnvironment();
+    OverlayRuntime *runtime = OverlayRuntime::instance();
+    m_startPending = !runtime->isNestedDisplayReady();
+    if (m_startPending)
+        return;
+    QProcessEnvironment env = runtime->childEnvironment();
     for (auto it = m_environment.cbegin(); it != m_environment.cend(); ++it)
         env.insert(it.key(), it.value().toString());
     m_process.setProcessEnvironment(env);
@@ -78,6 +87,7 @@ void ManagedProcess::start()
 void ManagedProcess::stop()
 {
     m_stopping = true;
+    m_startPending = false;
     m_restartTimer.stop();
     if (!isRunning())
         return;

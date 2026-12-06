@@ -267,7 +267,19 @@ QProcessEnvironment OverlayRuntime::childEnvironment() const
     env.insert(QStringLiteral("MOZ_ENABLE_WAYLAND"), QStringLiteral("1"));
     env.insert(QStringLiteral("SDL_VIDEODRIVER"), QStringLiteral("wayland"));
     env.remove(QStringLiteral("QT_WAYLAND_SHELL_INTEGRATION"));
+    // Without an X server Chromium's --ozone-platform=x11 fallback cannot open its window on
+    // the outer XWayland, where it would take input meant for the overlay.
+    env.remove(QStringLiteral("DISPLAY"));
+    env.remove(QStringLiteral("XAUTHORITY"));
     return env;
+}
+
+void OverlayRuntime::setNestedDisplayReady()
+{
+    if (m_nestedDisplayReady)
+        return;
+    m_nestedDisplayReady = true;
+    emit nestedDisplayReady();
 }
 
 void OverlayRuntime::configureOverlayWindow(QQuickWindow *window, QScreen *screen, QQuickItem *canvas)

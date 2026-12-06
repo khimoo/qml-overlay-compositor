@@ -20,36 +20,40 @@ class TestClipboardSync : public QObject
     Q_OBJECT
 
 private slots:
-    void echoOfOurOwnWriteIsNotSentBack()
+    void echoesOfOurOwnWriteAreNotSentBack()
     {
         ClipboardLoopGuard g;
-        QVERIFY(g.shouldForward(ClipboardSide::Outer, fp("hello")));
-        g.wrote(ClipboardSide::Inner, fp("hello"));
-        QVERIFY(!g.shouldForward(ClipboardSide::Inner, fp("hello")));
+        QVERIFY(g.shouldForward(fp("hello")));
+        QVERIFY(!g.shouldForward(fp("hello")));
+        QVERIFY(!g.shouldForward(fp("hello")));
     }
 
-    void realChangeOnTheOtherSideIsForwarded()
+    void newContentFromEitherSideIsForwarded()
     {
         ClipboardLoopGuard g;
-        g.wrote(ClipboardSide::Inner, fp("hello"));
-        QVERIFY(g.shouldForward(ClipboardSide::Inner, fp("world")));
+        QVERIFY(g.shouldForward(fp("a")));
+        QVERIFY(g.shouldForward(fp("b")));
+        QVERIFY(g.shouldForward(fp("a")));
     }
 
-    void sameTextCopiedAgainAfterTheEchoIsForwarded()
+    void plainTextAlsoGetsTheUtf8Type()
     {
-        ClipboardLoopGuard g;
-        g.wrote(ClipboardSide::Inner, fp("a"));
-        QVERIFY(!g.shouldForward(ClipboardSide::Inner, fp("a")));
-        g.wrote(ClipboardSide::Outer, fp("b"));
-        QVERIFY(!g.shouldForward(ClipboardSide::Outer, fp("b")));
-        QVERIFY(g.shouldForward(ClipboardSide::Inner, fp("a")));
+        QMimeData src;
+        src.setData("text/plain", "h\xc3\xa9llo");
+        const auto copy = copySyncable(src);
+        QVERIFY(copy);
+        QCOMPARE(copy->data("text/plain;charset=utf-8"), QByteArray("h\xc3\xa9llo"));
+        QCOMPARE(copy->data("text/plain"), QByteArray("h\xc3\xa9llo"));
     }
 
-    void writeToOneSideDoesNotMuteTheOther()
+    void foldedUtf8TypeHasTheSameFingerprint()
     {
-        ClipboardLoopGuard g;
-        g.wrote(ClipboardSide::Inner, fp("a"));
-        QVERIFY(g.shouldForward(ClipboardSide::Outer, fp("a")));
+        QMimeData folded;
+        folded.setData("text/plain", "x");
+        QMimeData full;
+        full.setData("text/plain;charset=utf-8", "x");
+        full.setData("text/plain", "x");
+        QCOMPARE(clipboardFingerprint(folded), clipboardFingerprint(full));
     }
 
     void onlySupportedFormatsAreCopied()

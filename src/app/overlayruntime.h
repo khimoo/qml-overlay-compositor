@@ -85,6 +85,9 @@ public:
 
     // Environment for processes that should show up inside the overlay.
     QProcessEnvironment childEnvironment() const;
+    // True once the compositor listens on socketName(); children started earlier could not connect.
+    bool isNestedDisplayReady() const { return m_nestedDisplayReady; }
+    void setNestedDisplayReady();
     // Every ManagedProcess registers itself; only named ones are visible to `apps` and `toggle-app`.
     void registerProcess(ManagedProcess *process) { m_processes.append(process); }
     void unregisterProcess(ManagedProcess *process) { m_processes.removeOne(process); }
@@ -127,6 +130,7 @@ signals:
     void emergencyShortcutChanged();
     void defaultFocusAppIdChanged();
     void focusStepRequested(int direction, bool wasVisible);
+    void nestedDisplayReady();
     void resetLayoutRequested();
     // Handled synchronously by OverlayShell, which moves its cards with reclaimPlacement().
     void reclaimRequested();
@@ -161,6 +165,7 @@ private:
     OverlayDismissalFilter m_dismissalFilter;
     ControlServer *m_control = nullptr;
     QList<ManagedProcess *> m_processes;
+    bool m_nestedDisplayReady = false;
     qoc::FocusSwitcher m_focusSwitcher;
     QSet<QObject *> m_trackedCards;
     QTimer m_focusCommitTimer;

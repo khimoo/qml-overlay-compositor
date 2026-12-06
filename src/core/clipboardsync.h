@@ -9,26 +9,26 @@ class QMimeData;
 
 namespace qoc {
 
-enum class ClipboardSide { Outer = 0, Inner = 1 };
-
 QStringList syncedMimeTypes();
 
 // A copy holding only the formats in syncedMimeTypes(); nullptr when none of them are present.
+// Text always carries text/plain;charset=utf-8, which Qt's Wayland clipboard folds into
+// text/plain when it reads the outer selection.
 std::unique_ptr<QMimeData> copySyncable(const QMimeData &source);
+// Equal for selections whose copySyncable() copies are equal.
 QByteArray clipboardFingerprint(const QMimeData &data);
 
-// Breaks the outer <-> inner echo: writing a selection into one side makes that side report
-// a change, which must not be sent back.
+// Breaks the outer <-> inner echo by remembering the content both sides already hold.
+// Each write is reported back by the side it went to, by a Wayland outer clipboard even twice.
 class ClipboardLoopGuard
 {
 public:
-    // A side reported a new selection. True when it should be copied to the other side.
-    bool shouldForward(ClipboardSide from, const QByteArray &fingerprint);
-    // We just wrote data with this fingerprint into `to`.
-    void wrote(ClipboardSide to, const QByteArray &fingerprint);
+    // A side reported a selection with this fingerprint. True when it should be copied to the
+    // other side.
+    bool shouldForward(const QByteArray &fingerprint);
 
 private:
-    QByteArray m_written[2];
+    QByteArray m_synced;
 };
 
 } // namespace qoc

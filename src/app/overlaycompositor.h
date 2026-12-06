@@ -7,6 +7,7 @@
 #include <QWaylandQuickCompositor>
 
 class DataControlManagerV1;
+class QWaylandSurface;
 class TextInputManagerV3;
 
 // WaylandCompositor with the overlay's own protocol support: text-input-v3 relayed to the
@@ -35,9 +36,14 @@ protected:
 
 private:
     void outerClipboardChanged();
+    void takeSelection(const QMimeData &data);
+    void offerOwnSelection(QWaylandSurface *focus);
 
     QList<QObject *> m_objects;
     TextInputManagerV3 *m_textInput;
     DataControlManagerV1 *m_dataControl;
     qoc::ClipboardLoopGuard m_clipboardGuard;
+    bool m_takingSelection = false;
+    // The selection came from overrideSelection(), not from a client's wl_data_source.
+    bool m_ownsSelection = false;
 };

@@ -37,10 +37,10 @@ add_test(NAME integration_crossoutput
 set_tests_properties(integration_crossoutput PROPERTIES
     TIMEOUT 30
     PASS_REGULAR_EXPRESSION "qml: PASS"
-    ENVIRONMENT "QT_QPA_PLATFORM=offscreen:configfile=${CMAKE_CURRENT_SOURCE_DIR}/integration/twoscreens.json;QT_QUICK_BACKEND=software;QT_FORCE_STDERR_LOGGING=1;XDG_RUNTIME_DIR=${CMAKE_CURRENT_BINARY_DIR}/runtime-crossoutput;XDG_STATE_HOME=${CMAKE_CURRENT_BINARY_DIR}/state-crossoutput"
+    ENVIRONMENT "QT_QPA_PLATFORM=offscreen:configfile=${CMAKE_CURRENT_SOURCE_DIR}/integration/twoscreens.json;QT_QUICK_BACKEND=software;QT_FORCE_STDERR_LOGGING=1;XDG_RUNTIME_DIR=${CMAKE_CURRENT_BINARY_DIR}/runtime-xout;XDG_STATE_HOME=${CMAKE_CURRENT_BINARY_DIR}/state-crossoutput"
     FIXTURES_REQUIRED runtime_dir)
 add_test(NAME integration_runtime_dir
-    COMMAND sh -c "mkdir -p runtime runtime-crossoutput runtime-dismissal runtime-focus runtime-clipboard runtime-apps runtime-ptr && chmod 700 runtime runtime-crossoutput runtime-dismissal runtime-focus runtime-clipboard runtime-apps runtime-ptr")
+    COMMAND sh -c "mkdir -p runtime runtime-xout runtime-dismissal runtime-focus runtime-clipboard runtime-apps runtime-ptr && chmod 700 runtime runtime-xout runtime-dismissal runtime-focus runtime-clipboard runtime-apps runtime-ptr")
 set_tests_properties(integration_runtime_dir PROPERTIES FIXTURES_SETUP runtime_dir)
 
 add_test(NAME integration_focus
@@ -62,7 +62,7 @@ add_test(NAME integration_apps
 set_tests_properties(integration_apps PROPERTIES
     TIMEOUT 30
     PASS_REGULAR_EXPRESSION "qml: PASS"
-    ENVIRONMENT "QT_QPA_PLATFORM=offscreen:configfile=${CMAKE_CURRENT_SOURCE_DIR}/integration/twoscreens.json;QT_QUICK_BACKEND=software;QT_FORCE_STDERR_LOGGING=1;XDG_RUNTIME_DIR=${CMAKE_CURRENT_BINARY_DIR}/runtime-apps;XDG_STATE_HOME=${CMAKE_CURRENT_BINARY_DIR}/state-apps;QOC_TEST_CLIENT=$<TARGET_FILE:qoc_test_client>;QOC_TEST_CTL=$<TARGET_FILE:qml-overlay-ctl>"
+    ENVIRONMENT "QT_QPA_PLATFORM=offscreen:configfile=${CMAKE_CURRENT_SOURCE_DIR}/integration/twoscreens.json;QT_QUICK_BACKEND=software;QT_FORCE_STDERR_LOGGING=1;XDG_RUNTIME_DIR=${CMAKE_CURRENT_BINARY_DIR}/runtime-apps;XDG_STATE_HOME=${CMAKE_CURRENT_BINARY_DIR}/state-apps;QOC_TEST_CLIENT=$<TARGET_FILE:qoc_test_client>;QOC_TEST_CTL=$<TARGET_FILE:qml-overlay-ctl>;DISPLAY=:99;XAUTHORITY=${CMAKE_CURRENT_BINARY_DIR}/Xauthority"
     FIXTURES_REQUIRED runtime_dir)
 
 add_test(NAME integration_dismissal
@@ -88,10 +88,12 @@ set_tests_properties(integration_pointerisolation PROPERTIES
 find_program(WL_COPY wl-copy REQUIRED)
 find_program(WL_PASTE wl-paste REQUIRED)
 add_test(NAME integration_clipboard
-    COMMAND qml-overlay-compositor --socket-name qoc-clipboard
+    COMMAND ${CMAKE_COMMAND} -E env --unset=QT_WAYLAND_HARDWARE_INTEGRATION
+            --unset=QT_WAYLAND_CLIENT_BUFFER_INTEGRATION
+            $<TARGET_FILE:qml-overlay-compositor> --socket-name qoc-clipboard
             --config ${CMAKE_CURRENT_SOURCE_DIR}/integration/clipboard.qml)
 set_tests_properties(integration_clipboard PROPERTIES
     TIMEOUT 30
     PASS_REGULAR_EXPRESSION "qml: PASS"
-    ENVIRONMENT "QT_QPA_PLATFORM=offscreen:configfile=${CMAKE_CURRENT_SOURCE_DIR}/integration/twoscreens.json;QT_QUICK_BACKEND=software;QT_FORCE_STDERR_LOGGING=1;XDG_RUNTIME_DIR=${CMAKE_CURRENT_BINARY_DIR}/runtime-clipboard;XDG_STATE_HOME=${CMAKE_CURRENT_BINARY_DIR}/state-clipboard;QOC_TEST_WL_COPY=${WL_COPY};QOC_TEST_WL_PASTE=${WL_PASTE}"
+    ENVIRONMENT "QT_QPA_PLATFORM=offscreen:configfile=${CMAKE_CURRENT_SOURCE_DIR}/integration/twoscreens.json;QT_QUICK_BACKEND=software;QT_FORCE_STDERR_LOGGING=1;XDG_RUNTIME_DIR=${CMAKE_CURRENT_BINARY_DIR}/runtime-clipboard;XDG_STATE_HOME=${CMAKE_CURRENT_BINARY_DIR}/state-clipboard;QOC_TEST_WL_COPY=${WL_COPY};QOC_TEST_WL_PASTE=${WL_PASTE};QOC_TEST_CLIENT=$<TARGET_FILE:qoc_test_client>"
     FIXTURES_REQUIRED runtime_dir)
