@@ -38,7 +38,8 @@ FocusScope {
     property QtObject shell
     property var placedScreen: null
 
-    property bool resizeActive: false
+    property int resizeEdges: 0
+    readonly property bool resizeActive: resizeEdges !== 0
     // Pressed point in card coordinates while the title bar is dragged.
     property point grabOffset
     property var initialPlacement
@@ -130,7 +131,7 @@ FocusScope {
     onInteractingChanged: {
         Overlay.setCardInteracting(card, interacting);
         if (interacting && shell)
-            shell.clearClientMouseFocus();
+            shell.releaseClientButtonsAndClearMouseFocus(resizeEdges);
     }
 
     Connections {
@@ -320,13 +321,16 @@ FocusScope {
         onWheel: wheel => wheel.accepted = true
     }
 
-    component ResizeEdge: Item {
+    component ResizeEdge: MouseArea {
         id: edge
         required property int edges
         property rect start
 
-        z: 30
+        parent: cardPressFallback
+        z: 1
         visible: card.resizable
+        acceptedButtons: Qt.AllButtons
+        preventStealing: true
         containmentMask: QtObject {
             function contains(point: point): bool {
                 if (point.x < 0 || point.x >= edge.width || point.y < 0 || point.y >= edge.height)
@@ -342,60 +346,46 @@ FocusScope {
                 : (edge.edges === (Qt.RightEdge | Qt.TopEdge) || edge.edges === (Qt.LeftEdge | Qt.BottomEdge)) ? Qt.SizeBDiagCursor
                 : (edge.edges & (Qt.LeftEdge | Qt.RightEdge)) ? Qt.SizeHorCursor : Qt.SizeVerCursor
         }
-        MouseArea {
-            parent: cardPressFallback
-            x: edge.x
-            y: edge.y
-            width: edge.width
-            height: edge.height
-            z: -1
-            visible: edge.visible
-            acceptedButtons: Qt.AllButtons
-            preventStealing: true
-            containmentMask: QtObject {
-                function contains(point: point): bool {
-                    return edge.contains(point) && !card.contains(card.mapFromItem(edge, point));
+
+        onPressed: mouse => {
+            mouse.accepted = !card.contains(card.mapFromItem(edge, mouse.x, mouse.y));
+            if (mouse.accepted && mouse.button === Qt.LeftButton)
+                card.focusFromPress();
+        }
+        onWheel: wheel => wheel.accepted = !card.contains(card.mapFromItem(edge, wheel.x, wheel.y))
+
+        Item {
+            id: resizeDragBand
+            anchors.fill: parent
+            containmentMask: edge.containmentMask
+
+            ResizeDragHandler {
+                enabled: Overlay.visible
+                resizeBody: card.body
+                target: null
+                grabPermissions: PointerHandler.CanTakeOverFromAnything | PointerHandler.ApprovesCancellation
+
+                function resize() {
+                    card.resizeFrom(edge.edges, edge.start,
+                                    centroid.scenePosition.x - centroid.scenePressPosition.x,
+                                    centroid.scenePosition.y - centroid.scenePressPosition.y);
                 }
-            }
-            onPressed: mouse => {
-                if (mouse.button === Qt.LeftButton)
-                    card.focusFromPress();
-            }
-            onWheel: wheel => wheel.accepted = true
 
-            Item {
-                anchors.fill: parent
-                // Qt must deliver the press to the client or fallback before the DragHandler sees it.
-                z: -1
-                containmentMask: edge.containmentMask
-
-                DragHandler {
-                    enabled: Overlay.visible
-                    target: null
-                    grabPermissions: PointerHandler.CanTakeOverFromItems | PointerHandler.ApprovesCancellation
-
-                    function resize() {
-                        card.resizeFrom(edge.edges, edge.start,
-                                        centroid.scenePosition.x - centroid.scenePressPosition.x,
-                                        centroid.scenePosition.y - centroid.scenePressPosition.y);
+                onActiveChanged: {
+                    if (active) {
+                        edge.start = Qt.rect(card.x, card.y, card.width, card.height);
+                        card.resizeEdges = edge.edges;
+                        card.resizeStarted();
+                        resize();
+                    } else {
+                        card.resizeEdges = 0;
+                        card.resizeFinished(body.width, body.height);
+                        card.save();
                     }
-
-                    onActiveChanged: {
-                        if (active) {
-                            edge.start = Qt.rect(card.x, card.y, card.width, card.height);
-                            card.resizeActive = true;
-                            card.resizeStarted();
-                            resize();
-                        } else {
-                            card.resizeActive = false;
-                            card.resizeFinished(body.width, body.height);
-                            card.save();
-                        }
-                    }
-                    onCentroidChanged: {
-                        if (active)
-                            resize();
-                    }
+                }
+                onCentroidChanged: {
+                    if (active)
+                        resize();
                 }
             }
         }

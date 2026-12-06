@@ -20,6 +20,7 @@
 #include <wayland-server-core.h>
 
 #include <cstring>
+#include <utility>
 
 namespace {
 class OverlaySeat final : public QWaylandSeat
@@ -79,11 +80,31 @@ public:
         return serial;
     }
 
-    void releasePressedButtons()
+    void releasePressedButtonsOutsideSurface(Qt::Edges edges)
     {
-        const auto buttons = m_pressedButtons;
+        const auto buttons = std::exchange(m_pressedButtons, {});
+        if (buttons.isEmpty())
+            return;
+        auto *focus = mouseFocus();
+        const QPointer<QWaylandSurface> surface = focus ? focus->surface() : nullptr;
+        if (surface) {
+            QPointF outside = currentLocalPosition();
+            const QSize size = surface->destinationSize();
+            if (edges == Qt::Edges{} || edges.testFlag(Qt::LeftEdge))
+                outside.setX(-1);
+            else if (edges.testFlag(Qt::RightEdge))
+                outside.setX(size.width() + 1);
+            if (edges.testFlag(Qt::TopEdge))
+                outside.setY(-1);
+            else if (edges.testFlag(Qt::BottomEdge))
+                outside.setY(size.height() + 1);
+            QWaylandPointer::sendMouseMoveEvent(focus, outside, currentSpacePosition());
+        }
+
         for (auto button : buttons)
-            sendMouseReleaseEvent(button);
+            QWaylandPointer::sendMouseReleaseEvent(button);
+        if (surface)
+            sendFrames(surface);
     }
 
     void sendMouseMoveEvent(QWaylandView *view, const QPointF &local, const QPointF &output) override
@@ -200,12 +221,11 @@ void OverlayCompositor::clearClientKeyboardFocus()
         seat->setKeyboardFocus(nullptr);
 }
 
-void OverlayCompositor::clearClientMouseFocus()
+void OverlayCompositor::releaseClientButtonsAndClearMouseFocus(Qt::Edges edges)
 {
     if (auto *seat = defaultSeat()) {
-        // When a resize takes the grab, Qt Quick will deliver the release to the resize handler.
         if (auto *pointer = static_cast<OverlayPointer *>(seat->pointer()))
-            pointer->releasePressedButtons();
+            pointer->releasePressedButtonsOutsideSurface(edges);
         seat->setMouseFocus(nullptr);
     }
 }

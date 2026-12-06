@@ -29,7 +29,7 @@ public:
 
     void create() override;
     Q_INVOKABLE void clearClientKeyboardFocus();
-    Q_INVOKABLE void clearClientMouseFocus();
+    Q_INVOKABLE void releaseClientButtonsAndClearMouseFocus(Qt::Edges edges);
 
 signals:
     void surfaceActivationRequested(QWaylandSurface *surface);

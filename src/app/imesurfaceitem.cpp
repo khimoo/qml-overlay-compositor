@@ -100,7 +100,7 @@ void ImeSurfaceItem::inputMethodEvent(QInputMethodEvent *event)
 
 void ImeSurfaceItem::wheelEvent(QWheelEvent *event)
 {
-    if (surface() && inputEventsEnabled() && inputRegionContains(event->position())) {
+    if (event->buttons() == Qt::NoButton && surface() && inputEventsEnabled() && inputRegionContains(event->position())) {
         auto *seat = compositor()->seatFor(event);
         // The resize cursor can claim hover delivery before the surface receives any motion.
         if (seat->mouseFocus() != view())

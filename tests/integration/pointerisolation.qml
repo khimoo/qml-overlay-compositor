@@ -24,6 +24,17 @@ OverlayShell {
         }
     }
 
+    Component {
+        id: flickableWidget
+        Flickable {
+            anchors.fill: parent
+            contentWidth: width + 300
+            contentX: 50
+            acceptedButtons: Qt.LeftButton
+            boundsBehavior: Flickable.StopAtBounds
+        }
+    }
+
     ManagedApp {
         command: ["sh", "-c", "QOC_TEST_REPORT_POINTER=1 exec \"$QOC_TEST_CLIENT\""]
         restartOnCrash: false
@@ -62,11 +73,11 @@ OverlayShell {
         }
 
         function cleanupTestCase() {
-            if (finished === 21) {
+            if (finished === 24) {
                 console.log("PASS");
                 Qt.exit(0);
             } else {
-                console.error("FAIL: only " + finished + " of 21 pointer isolation cases passed");
+                console.error("FAIL: only " + finished + " of 24 pointer isolation cases passed");
                 Qt.exit(1);
             }
         }
@@ -170,9 +181,17 @@ OverlayShell {
             ++finished;
         }
 
-        function test_innerEdgeOverBodyDragHandler() {
+        function test_innerEdgeOverDraggableBody_data() {
+            return [
+                { tag: "DragHandler", flickable: false, touch: false },
+                { tag: "Flickable mouse", flickable: true, touch: false },
+                { tag: "Flickable touch", flickable: true, touch: true },
+            ];
+        }
+
+        function test_innerEdgeOverDraggableBody(data) {
             const canvas = front.parent;
-            const widget = createTemporaryObject(draggableWidget, front.body);
+            const widget = createTemporaryObject(data.flickable ? flickableWidget : draggableWidget, front.body);
             verify(widget);
             front.x = 100;
             front.y = 100;
@@ -180,15 +199,30 @@ OverlayShell {
             front.height = 200;
             front.raise();
 
-            mousePress(canvas, 103, 200);
-            mouseMove(canvas, 135, 200);
-            mouseMove(canvas, 155, 200);
-            mouseRelease(canvas, 155, 200);
+            if (data.touch) {
+                const touch = touchEvent(canvas);
+                touch.press(0, canvas, 103, 200).commit();
+                try {
+                    touch.move(0, canvas, 135, 200).commit();
+                    tryCompare(front, "width", 268);
+                    touch.move(0, canvas, 155, 200).commit();
+                    tryCompare(front, "width", 248);
+                } finally {
+                    touch.release(0, canvas, 155, 200).commit();
+                }
+            } else {
+                mousePress(canvas, 103, 200);
+                mouseMove(canvas, 135, 200);
+                mouseMove(canvas, 155, 200);
+                mouseRelease(canvas, 155, 200);
+            }
 
-            if (front.width !== 248 || widget.x !== 0)
-                console.error("FAIL: inner-edge QML drag left card width " + front.width + " and moved the widget to x=" + widget.x);
+            const bodyX = data.flickable ? widget.contentX : widget.x;
+            const initialBodyX = data.flickable ? 50 : 0;
+            if (front.width !== 248 || bodyX !== initialBodyX)
+                console.error("FAIL: " + data.tag + " inner-edge drag left card width " + front.width + " and body x=" + bodyX);
             compare(front.width, 248, "The inner-edge drag should resize the QML card");
-            compare(widget.x, 0, "The inner-edge drag should leave the body widget in place");
+            compare(bodyX, initialBodyX, "The inner-edge drag should leave the body widget in place");
             ++finished;
         }
 
@@ -234,6 +268,7 @@ OverlayShell {
             return [
                 { tag: "title drag", x: 150, y: 110, resize: false },
                 { tag: "edge resize", x: 400, y: 200, resize: true },
+                { tag: "touch resize", x: 400, y: 200, resize: true, touch: true },
             ];
         }
 
@@ -256,23 +291,39 @@ OverlayShell {
             // Establish a real Wayland hover before pressing the card decoration.
             mouseMove(canvas, 500, 330);
             tryVerify(() => mouseFocus && mouseFocus.surface === embedded.xdgSurface.surface);
-            mousePress(canvas, data.x, data.y);
-            mouseMove(canvas, data.x + 30, data.y);
-            verify(front.interacting);
-            compare(front.resizeActive, data.resize);
-            compare(mouseFocus, null);
+            const touch = data.touch ? touchEvent(canvas) : null;
+            if (touch) {
+                touch.press(0, canvas, data.x, data.y).commit();
+                touch.move(0, canvas, data.x + 30, data.y).commit();
+                if (!front.interacting)
+                    waitForRendering(canvas);
+            } else {
+                mousePress(canvas, data.x, data.y);
+                mouseMove(canvas, data.x + 30, data.y);
+            }
+            try {
+                verify(front.interacting);
+                compare(front.resizeActive, data.resize);
+                compare(mouseFocus, null);
 
-            // Move across the underlying surface while the grab is active. Qt Quick can
-            // also synthesize hover during a frame even though a DragHandler has the grab.
-            const entries = focusEntries;
-            mouseMove(canvas, 500, data.y);
-            mouseMove(canvas, 530, data.y);
-            mouseWheel(canvas, 500, data.y, 0, 120);
-            verify(waitForRendering(canvas));
-            compare(mouseFocus, null);
-            compare(focusEntries, entries);
-
-            mouseRelease(canvas, 530, data.y);
+                const entries = focusEntries;
+                if (touch) {
+                    touch.move(0, canvas, 500, data.y).commit();
+                    touch.move(0, canvas, 530, data.y).commit();
+                } else {
+                    mouseMove(canvas, 500, data.y);
+                    mouseMove(canvas, 530, data.y);
+                }
+                mouseWheel(canvas, 500, 330, 0, 120, touch ? Qt.NoButton : Qt.LeftButton);
+                verify(waitForRendering(canvas));
+                compare(mouseFocus, null);
+                compare(focusEntries, entries);
+            } finally {
+                if (touch)
+                    touch.release(0, canvas, 530, data.y).commit();
+                else
+                    mouseRelease(canvas, 530, data.y);
+            }
             compare(front.interacting, false);
             // Hover an exposed part of the same client after the drop.
             mouseMove(canvas, 470, 330);
