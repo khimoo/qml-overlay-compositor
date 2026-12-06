@@ -10,7 +10,7 @@ OverlayShell {
 
     ManagedApp {
         id: client
-        command: ["sh", "-c", "QOC_TEST_POINTER=1 exec \"$QOC_TEST_CLIENT\""]
+        command: ["sh", "-c", "QOC_TEST_TITLE='Wheel probe' QOC_TEST_POINTER=1 exec \"$QOC_TEST_CLIENT\""]
         restartOnCrash: false
     }
 
