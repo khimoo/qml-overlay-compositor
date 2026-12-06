@@ -21,9 +21,10 @@ qoc_add_test(tst_focusswitcher)
 
 # Runs the real compositor from a hidden start with a Wayland client inside it.
 add_executable(qoc_test_client integration/client.cpp)
-target_link_libraries(qoc_test_client PRIVATE Qt6::Gui PkgConfig::WAYLAND_CLIENT)
+target_link_libraries(qoc_test_client PRIVATE Qt6::GuiPrivate PkgConfig::WAYLAND_CLIENT)
 qt6_generate_wayland_protocol_client_sources(qoc_test_client PRIVATE_CODE
-    FILES "${WAYLAND_PROTOCOLS_DIR}/unstable/text-input/text-input-unstable-v3.xml")
+    FILES "${WAYLAND_PROTOCOLS_DIR}/unstable/text-input/text-input-unstable-v3.xml"
+          "${WAYLAND_PROTOCOLS_DIR}/staging/xdg-activation/xdg-activation-v1.xml")
 add_test(NAME integration_windowcards
     COMMAND ${CMAKE_COMMAND} -E env --unset=QT_WAYLAND_HARDWARE_INTEGRATION
             --unset=QT_WAYLAND_CLIENT_BUFFER_INTEGRATION
@@ -42,7 +43,7 @@ set_tests_properties(integration_crossoutput PROPERTIES
     ENVIRONMENT "QT_QPA_PLATFORM=offscreen:configfile=${CMAKE_CURRENT_SOURCE_DIR}/integration/twoscreens.json;QT_QUICK_BACKEND=software;QT_FORCE_STDERR_LOGGING=1;XDG_RUNTIME_DIR=${CMAKE_CURRENT_BINARY_DIR}/runtime-xout;XDG_STATE_HOME=${CMAKE_CURRENT_BINARY_DIR}/state-crossoutput"
     FIXTURES_REQUIRED runtime_dir)
 add_test(NAME integration_runtime_dir
-    COMMAND sh -c "mkdir -p runtime runtime-xout runtime-dismissal runtime-focus runtime-clipboard runtime-apps runtime-ptr runtime-frames runtime-ime && chmod 700 runtime runtime-xout runtime-dismissal runtime-focus runtime-clipboard runtime-apps runtime-ptr runtime-frames runtime-ime")
+    COMMAND sh -c "mkdir -p runtime runtime-xout runtime-dismissal runtime-focus runtime-clipboard runtime-apps runtime-ptr runtime-frames runtime-ime runtime-activation && chmod 700 runtime runtime-xout runtime-dismissal runtime-focus runtime-clipboard runtime-apps runtime-ptr runtime-frames runtime-ime runtime-activation")
 set_tests_properties(integration_runtime_dir PROPERTIES FIXTURES_SETUP runtime_dir)
 
 add_test(NAME integration_focus
@@ -70,6 +71,17 @@ set_tests_properties(integration_ime PROPERTIES
     PASS_REGULAR_EXPRESSION "qml: PASS"
     ENVIRONMENT "QT_QPA_PLATFORM=offscreen:configfile=${CMAKE_CURRENT_SOURCE_DIR}/integration/twoscreens.json;QT_QUICK_BACKEND=software;QT_FORCE_STDERR_LOGGING=1;XDG_RUNTIME_DIR=${CMAKE_CURRENT_BINARY_DIR}/runtime-ime;XDG_STATE_HOME=${CMAKE_CURRENT_BINARY_DIR}/state-ime;QOC_TEST_CLIENT=$<TARGET_FILE:qoc_test_client>;QT_IM_MODULE=qoc-test"
     ENVIRONMENT_MODIFICATION "QT_PLUGIN_PATH=path_list_prepend:${CMAKE_CURRENT_BINARY_DIR}/plugins"
+    FIXTURES_REQUIRED runtime_dir)
+
+add_test(NAME integration_activation
+    COMMAND ${CMAKE_COMMAND} -E env --unset=QT_WAYLAND_HARDWARE_INTEGRATION
+            --unset=QT_WAYLAND_CLIENT_BUFFER_INTEGRATION
+            $<TARGET_FILE:qml-overlay-compositor> --socket-name qoc-activation
+            --config ${CMAKE_CURRENT_SOURCE_DIR}/integration/activation.qml)
+set_tests_properties(integration_activation PROPERTIES
+    TIMEOUT 30
+    PASS_REGULAR_EXPRESSION "qml: PASS"
+    ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software;QT_FORCE_STDERR_LOGGING=1;XDG_RUNTIME_DIR=${CMAKE_CURRENT_BINARY_DIR}/runtime-activation;XDG_STATE_HOME=${CMAKE_CURRENT_BINARY_DIR}/state-activation;QOC_TEST_CLIENT=$<TARGET_FILE:qoc_test_client>"
     FIXTURES_REQUIRED runtime_dir)
 
 add_test(NAME integration_apps

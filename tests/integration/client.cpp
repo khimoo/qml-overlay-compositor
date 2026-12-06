@@ -7,10 +7,12 @@
 #include <QRasterWindow>
 #include <QTimer>
 #include <QtGui/qguiapplication_platform.h>
+#include <qpa/qplatformwindow_p.h>
 
 #include <wayland-client.h>
 
 #include "qwayland-text-input-unstable-v3.h"
+#include "wayland-xdg-activation-v1-client-protocol.h"
 
 #include <cstring>
 #include <memory>
@@ -190,6 +192,51 @@ protected:
 private:
     QWindow &m_window;
 };
+
+bool requestActivation(QWindow &window)
+{
+    auto *display = qGuiApp->nativeInterface<QNativeInterface::QWaylandApplication>()->display();
+    auto *surface = window.nativeInterface<QNativeInterface::Private::QWaylandWindow>()->surface();
+    using Manager = std::unique_ptr<xdg_activation_v1, decltype(&xdg_activation_v1_destroy)>;
+    Manager manager{nullptr, xdg_activation_v1_destroy};
+    static const wl_registry_listener globals{
+        [](void *data, wl_registry *registry, uint32_t name, const char *interface, uint32_t) {
+            if (std::strcmp(interface, xdg_activation_v1_interface.name) == 0)
+                static_cast<Manager *>(data)->reset(static_cast<xdg_activation_v1 *>(
+                    wl_registry_bind(registry, name, &xdg_activation_v1_interface, 1)));
+        },
+        [](void *, wl_registry *, uint32_t) {},
+    };
+    const std::unique_ptr<wl_registry, decltype(&wl_registry_destroy)> registry{
+        wl_display_get_registry(display), wl_registry_destroy,
+    };
+    wl_registry_add_listener(registry.get(), &globals, &manager);
+    if (wl_display_roundtrip(display) < 0 || !manager) {
+        qCritical("Expected xdg_activation_v1 in the nested Wayland registry");
+        return false;
+    }
+
+    const std::unique_ptr<xdg_activation_token_v1, decltype(&xdg_activation_token_v1_destroy)> token{
+        xdg_activation_v1_get_activation_token(manager.get()), xdg_activation_token_v1_destroy,
+    };
+    bool receivedToken = false;
+    static const xdg_activation_token_v1_listener tokenEvents{
+        [](void *data, xdg_activation_token_v1 *, const char *value) {
+            *static_cast<bool *>(data) = value[0] != '\0';
+        },
+    };
+    xdg_activation_token_v1_add_listener(token.get(), &tokenEvents, &receivedToken);
+    xdg_activation_token_v1_set_surface(token.get(), surface);
+    xdg_activation_token_v1_commit(token.get());
+    if (wl_display_roundtrip(display) < 0 || !receivedToken) {
+        qCritical("Expected an xdg activation token");
+        return false;
+    }
+
+    xdg_activation_v1_activate(manager.get(), "", surface);
+    qInfo("Requested activation with an empty token");
+    return wl_display_roundtrip(display) >= 0;
+}
 } // namespace
 
 class Window : public QRasterWindow
@@ -247,6 +294,17 @@ int main(int argc, char **argv)
     }
     window.setTitle(qEnvironmentVariable("QOC_TEST_TITLE", QStringLiteral("qoc-test-client")));
     window.resize(200, 150);
+    if (qEnvironmentVariableIsSet("QOC_TEST_ACTIVATION")) {
+        const int width = qEnvironmentVariableIntValue("QOC_TEST_ACTIVATION");
+        QObject::connect(&window, &QWindow::widthChanged, &app, [&window, width](int newWidth) {
+            if (newWidth == width) {
+                QTimer::singleShot(0, &window, [&window] {
+                    if (!requestActivation(window))
+                        QCoreApplication::exit(1);
+                });
+            }
+        });
+    }
     Window dialog;
     Window popup;
     if (qEnvironmentVariableIsSet("QOC_TEST_TRANSIENTS")) {
