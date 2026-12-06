@@ -56,6 +56,15 @@ FocusScope {
             shell.raise(card);
     }
 
+    function focusFromPress() {
+        if (!shell)
+            return;
+        Overlay.useCard(card);
+        shell.focusCursor = card;
+        focusForKeyboard();
+        raise();
+    }
+
     function captureInitial() {
         initialPlacement = { output: output, x: x, y: y, w: width, h: height, z: stackOrder };
     }
@@ -155,7 +164,7 @@ FocusScope {
             radius: card.radius
         }
 
-        Item {
+        DecorationDragArea {
             id: titleBar
             anchors { left: parent.left; right: parent.right; top: parent.top }
             height: card.titleBarHeight
@@ -169,16 +178,10 @@ FocusScope {
                 font.bold: true
             }
 
-            // Only detects the start of a move; movePointer follows it from there, including
-            // onto other outputs.
-            DragHandler {
-                enabled: Overlay.visible
-                target: null
-                onActiveChanged: {
-                    if (active && card.placedScreen) {
-                        card.grabOffset = card.mapFromItem(null, centroid.scenePressPosition);
-                        movePointer.start();
-                    }
+            onDraggingChanged: {
+                if (dragging && card.placedScreen) {
+                    card.grabOffset = card.mapFromItem(null, pressScene);
+                    movePointer.start();
                 }
             }
         }
@@ -223,30 +226,57 @@ FocusScope {
         anchors.fill: parent
         z: -1
         acceptedButtons: Qt.AllButtons
+        preventStealing: true
         onWheel: wheel => wheel.accepted = true
     }
 
-    // Sees every press on the card without taking it from the client surface underneath.
+    // Sees body presses without taking them from the client surface underneath.
     Item {
-        anchors.fill: parent
+        anchors { left: parent.left; right: parent.right; bottom: parent.bottom; top: parent.top; topMargin: card.titleBarHeight }
         z: 20
         PointHandler {
             onActiveChanged: {
-                if (active && card.shell) {
-                    Overlay.useCard(card);
-                    card.shell.focusCursor = card;
-                    card.focusForKeyboard();
-                    card.raise();
-                }
+                if (active)
+                    card.focusFromPress();
             }
         }
     }
 
-    component ResizeEdge: Item {
+    component DecorationDragArea: MouseArea {
+        id: decoration
+        property point pressScene
+        property bool dragging: false
+        signal dragged(point position)
+
+        acceptedButtons: Qt.AllButtons
+        preventStealing: true
+        onPressed: mouse => {
+            if (mouse.button === Qt.LeftButton) {
+                pressScene = mapToItem(null, mouse.x, mouse.y);
+                card.focusFromPress();
+            }
+        }
+        onPositionChanged: mouse => {
+            if (!Overlay.visible || !(pressedButtons & Qt.LeftButton))
+                return;
+            const position = mapToItem(null, mouse.x, mouse.y);
+            if (!dragging && Math.max(Math.abs(position.x - pressScene.x), Math.abs(position.y - pressScene.y)) > drag.threshold)
+                dragging = true;
+            if (dragging)
+                dragged(position);
+        }
+        onReleased: mouse => {
+            if (mouse.button === Qt.LeftButton)
+                dragging = false;
+        }
+        onCanceled: dragging = false
+        onWheel: wheel => wheel.accepted = true
+    }
+
+    component ResizeEdge: DecorationDragArea {
         id: edge
         required property int edges
         property rect start
-        property point pressScene
 
         z: 30
         visible: card.resizable
@@ -256,28 +286,18 @@ FocusScope {
                 : (edge.edges === (Qt.RightEdge | Qt.TopEdge) || edge.edges === (Qt.LeftEdge | Qt.BottomEdge)) ? Qt.SizeBDiagCursor
                 : (edge.edges & (Qt.LeftEdge | Qt.RightEdge)) ? Qt.SizeHorCursor : Qt.SizeVerCursor
         }
-        DragHandler {
-            enabled: Overlay.visible
-            target: null
-            onActiveChanged: {
-                if (active) {
-                    edge.start = Qt.rect(card.x, card.y, card.width, card.height);
-                    edge.pressScene = centroid.scenePressPosition;
-                    card.resizeActive = true;
-                    card.raise();
-                    card.resizeStarted();
-                } else {
-                    card.resizeActive = false;
-                    card.resizeFinished(body.width, body.height);
-                    card.save();
-                }
-            }
-            onCentroidChanged: {
-                if (active)
-                    card.resizeFrom(edge.edges, edge.start, centroid.scenePosition.x - edge.pressScene.x,
-                                    centroid.scenePosition.y - edge.pressScene.y);
+        onDraggingChanged: {
+            if (dragging) {
+                start = Qt.rect(card.x, card.y, card.width, card.height);
+                card.resizeActive = true;
+                card.resizeStarted();
+            } else {
+                card.resizeActive = false;
+                card.resizeFinished(body.width, body.height);
+                card.save();
             }
         }
+        onDragged: position => card.resizeFrom(edges, start, position.x - pressScene.x, position.y - pressScene.y)
     }
 
     ResizeEdge { edges: Qt.LeftEdge; x: -card.resizeMargin; y: card.resizeMargin; width: 2 * card.resizeMargin; height: card.height - 2 * card.resizeMargin }
