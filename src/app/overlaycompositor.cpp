@@ -55,14 +55,17 @@ public:
                 m_entered.clear();
             }
         });
+        // Qt zeroes its button count without a release when the entered surface is destroyed.
+        connect(this, &QWaylandPointer::buttonPressedChanged, this, [this] {
+            if (!isButtonPressed())
+                m_pressedButtons.clear();
+        });
     }
 
     uint sendMousePressEvent(Qt::MouseButton button) override
     {
         if (!mouseFocus() || !mouseFocus()->surface())
             return 0;
-        if (!isButtonPressed())
-            m_pressedButtons.clear();
         m_pressedButtons.append(button);
         const uint serial = QWaylandPointer::sendMousePressEvent(button);
         if (serial)
