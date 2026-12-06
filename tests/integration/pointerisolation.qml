@@ -46,11 +46,11 @@ OverlayShell {
         }
 
         function cleanupTestCase() {
-            if (finished === 4) {
+            if (finished === 8) {
                 console.log("PASS");
                 Qt.exit(0);
             } else {
-                console.error("FAIL: only " + finished + " of 4 pointer isolation cases passed");
+                console.error("FAIL: only " + finished + " of 8 pointer isolation cases passed");
                 Qt.exit(1);
             }
         }
@@ -67,6 +67,53 @@ OverlayShell {
             mouseClick(front.parent, front.x + 60, y);
             compare(shell.focusCursor, front);
             compare(embedded.z, rearZ);
+            ++finished;
+        }
+
+        function test_dragOverlap_data() {
+            return [
+                { tag: "title over body", x: 150, y: 112, rearY: 65, resize: false },
+                { tag: "title over title", x: 150, y: 112, rearY: 100, resize: false },
+                { tag: "inner resize edge", x: 397, y: 200, rearY: 100, resize: true },
+                { tag: "outer resize edge", x: 403, y: 200, rearY: 100, resize: true },
+            ];
+        }
+
+        function test_dragOverlap(data) {
+            const rear = shell.embedded;
+            const canvas = front.parent;
+            rear.output = front.output;
+            shell.placeCard(rear);
+            rear.x = 100;
+            rear.y = data.rearY;
+            rear.width = 400;
+            rear.height = 250;
+            front.x = 100;
+            front.y = 100;
+            front.width = 300;
+            front.height = 200;
+            front.raise();
+            const rearZ = rear.z;
+            const nextX = data.x + 32;
+            const endX = data.x + 52;
+
+            mousePress(canvas, data.x, data.y);
+            const focusedOnPress = shell.focusCursor;
+            const rearZOnPress = rear.z;
+            mouseMove(canvas, nextX, data.y);
+            const interactingOnMove = front.interacting;
+            const resizingOnMove = front.resizeActive;
+            mouseMove(canvas, endX, data.y);
+            mouseRelease(canvas, endX, data.y);
+
+            compare(focusedOnPress, front);
+            compare(rearZOnPress, rearZ);
+            compare(shell.focusCursor, front);
+            compare(rear.z, rearZ);
+            verify(front.z > rear.z);
+            verify(interactingOnMove);
+            compare(resizingOnMove, data.resize);
+            verify(data.resize ? front.width > 300 : front.x > 100);
             ++finished;
         }
 
