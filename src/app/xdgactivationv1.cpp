@@ -29,6 +29,16 @@ protected:
         delete this;
     }
 
+    void xdg_activation_token_v1_set_serial(Resource *resource, uint32_t, wl_resource *) override
+    {
+        acceptsSetup(resource);
+    }
+
+    void xdg_activation_token_v1_set_app_id(Resource *resource, const QString &) override
+    {
+        acceptsSetup(resource);
+    }
+
     void xdg_activation_token_v1_set_surface(Resource *resource, wl_resource *surface) override
     {
         if (acceptsSetup(resource))
