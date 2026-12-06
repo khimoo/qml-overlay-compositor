@@ -129,6 +129,22 @@ private slots:
         env.insert("XDG_STATE_HOME", "/state");
         QCOMPARE(layoutfile::defaultPath(env), "/state/qml-overlay-compositor/layout.json");
     }
+
+    void disabledAppsRoundTripAndBackwardCompatibility()
+    {
+        QTemporaryDir dir;
+        const QString path = dir.filePath("layout.json");
+        QVERIFY(layoutfile::save(path, sample(), nullptr, {"slack", "discord", "slack", ""}));
+        const auto loaded = layoutfile::load(path);
+        QVERIFY(!loaded.corrupt);
+        QCOMPARE(loaded.layout, sample());
+        QCOMPARE(loaded.disabledApps, (QStringList{"discord", "slack"}));
+
+        QStringList legacyDisabled = {"stale"};
+        const auto legacy = layoutfile::parse(R"({"version":1,"cards":{}})", &legacyDisabled);
+        QVERIFY(legacy);
+        QVERIFY(legacyDisabled.isEmpty());
+    }
 };
 
 QTEST_GUILESS_MAIN(TestLayoutFile)

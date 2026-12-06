@@ -31,12 +31,13 @@ namespace layoutfile {
 
 QString defaultPath(const QProcessEnvironment &env = QProcessEnvironment::systemEnvironment());
 
-QByteArray serialize(const Layout &layout);
+QByteArray serialize(const Layout &layout, const QStringList &disabledApps = {});
 // nullopt when the bytes are not a layout document; entries with missing fields are skipped.
-std::optional<Layout> parse(const QByteArray &bytes);
+std::optional<Layout> parse(const QByteArray &bytes, QStringList *disabledApps = nullptr);
 
 struct LoadResult {
     Layout layout;
+    QStringList disabledApps;
     bool corrupt = false;
     // Where a corrupt file was moved; empty if the move failed.
     QString quarantinedTo;
@@ -44,7 +45,8 @@ struct LoadResult {
 LoadResult load(const QString &path);
 
 // Writes through a temporary file and rename, so readers see either the old or the new file.
-bool save(const QString &path, const Layout &layout, QString *error = nullptr);
+bool save(const QString &path, const Layout &layout, QString *error = nullptr,
+          const QStringList &disabledApps = {});
 
 } // namespace layoutfile
 } // namespace qoc

@@ -92,6 +92,7 @@ public:
     void registerProcess(ManagedProcess *process) { m_processes.append(process); }
     void unregisterProcess(ManagedProcess *process) { m_processes.removeOne(process); }
 
+    Q_INVOKABLE bool isAppDisabled(const QString &name) const;
     Q_INVOKABLE void toggle() { setVisible(!m_visible); }
 
     // Turns a window into a full-screen layer-shell overlay on `screen`. Call before it is shown.
@@ -157,6 +158,7 @@ private:
     QString m_defaultFocusAppId;
     std::optional<QKeyCombination> m_emergencyKey;
     qoc::Layout m_layout;
+    QSet<QString> m_disabledApps;
     QTimer m_saveTimer;
     ScreenModel m_screens;
     // QWindow::screen() is not used: Qt reassigns it from the window geometry on some platforms.

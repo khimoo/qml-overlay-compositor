@@ -111,6 +111,7 @@ OverlayRuntime::OverlayRuntime(RuntimeOptions options, QObject *parent)
     if (loaded.corrupt)
         qCWarning(lcRuntime) << "unreadable layout file moved to" << loaded.quarantinedTo;
     m_layout = loaded.layout;
+    m_disabledApps = QSet<QString>(loaded.disabledApps.cbegin(), loaded.disabledApps.cend());
 
     m_saveTimer.setSingleShot(true);
     m_saveTimer.setInterval(kSaveDelayMs);
@@ -199,11 +200,22 @@ QString OverlayRuntime::toggleApp(const QString &name)
         return qoc::errorReply(QStringLiteral("no app named '%1'").arg(name));
     ManagedProcess *process = *it;
     if (process->isRunning()) {
+        if (m_persistLayout && !name.isEmpty()) {
+            m_disabledApps.insert(name);
+            saveNow();
+        }
         process->stop();
         return QStringLiteral("stopping");
     }
+    if (m_disabledApps.remove(name) && m_persistLayout)
+        saveNow();
     process->start();
     return process->lastError().isEmpty() ? QStringLiteral("starting") : qoc::errorReply(process->lastError());
+}
+
+bool OverlayRuntime::isAppDisabled(const QString &name) const
+{
+    return m_persistLayout && !name.isEmpty() && m_disabledApps.contains(name);
 }
 
 void OverlayRuntime::setVisible(bool visible)
@@ -541,6 +553,8 @@ QString OverlayRuntime::reclaim()
 void OverlayRuntime::saveNow()
 {
     QString error;
-    if (!qoc::layoutfile::save(m_options.layoutPath, m_layout, &error))
+    QStringList disabled(m_disabledApps.cbegin(), m_disabledApps.cend());
+    disabled.sort();
+    if (!qoc::layoutfile::save(m_options.layoutPath, m_layout, &error, disabled))
         qCWarning(lcRuntime) << "cannot save layout:" << error;
 }

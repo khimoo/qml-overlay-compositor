@@ -5,9 +5,11 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QSaveFile>
+#include <QSet>
 
 QString qoc::windowCardId(const QString &appId, const QString &title, const QStringList &inUse)
 {
@@ -23,7 +25,20 @@ namespace qoc::layoutfile {
 namespace {
 constexpr int kVersion = 1;
 const QLatin1StringView kCards("cards");
+const QLatin1StringView kDisabledApps("disabledApps");
 const QLatin1StringView kVersionKey("version");
+
+QStringList normalizeDisabledApps(const QStringList &apps)
+{
+    QSet<QString> unique;
+    for (const QString &app : apps) {
+        if (!app.isEmpty())
+            unique.insert(app);
+    }
+    QStringList sorted(unique.cbegin(), unique.cend());
+    sorted.sort();
+    return sorted;
+}
 } // namespace
 
 QString defaultPath(const QProcessEnvironment &env)
@@ -35,7 +50,7 @@ QString defaultPath(const QProcessEnvironment &env)
     return base + QStringLiteral("/qml-overlay-compositor/layout.json");
 }
 
-QByteArray serialize(const Layout &layout)
+QByteArray serialize(const Layout &layout, const QStringList &disabledApps)
 {
     QJsonObject cards;
     for (auto it = layout.cbegin(); it != layout.cend(); ++it) {
@@ -49,11 +64,21 @@ QByteArray serialize(const Layout &layout)
             {QStringLiteral("z"), p.z},
         });
     }
-    return QJsonDocument(QJsonObject{{kVersionKey, kVersion}, {kCards, cards}}).toJson(QJsonDocument::Indented);
+    QJsonObject root{{kVersionKey, kVersion}, {kCards, cards}};
+    const QStringList normalized = normalizeDisabledApps(disabledApps);
+    if (!normalized.isEmpty()) {
+        QJsonArray arr;
+        for (const QString &name : normalized)
+            arr.append(name);
+        root.insert(kDisabledApps, arr);
+    }
+    return QJsonDocument(root).toJson(QJsonDocument::Indented);
 }
 
-std::optional<Layout> parse(const QByteArray &bytes)
+std::optional<Layout> parse(const QByteArray &bytes, QStringList *disabledApps)
 {
+    if (disabledApps)
+        disabledApps->clear();
     QJsonParseError err{};
     const QJsonDocument doc = QJsonDocument::fromJson(bytes, &err);
     if (err.error != QJsonParseError::NoError || !doc.isObject())
@@ -79,6 +104,14 @@ std::optional<Layout> parse(const QByteArray &bytes)
             .z = o.value(QLatin1StringView("z")).toInt(),
         });
     }
+    if (disabledApps && root.value(kDisabledApps).isArray()) {
+        QStringList parsed;
+        for (const QJsonValue &v : root.value(kDisabledApps).toArray()) {
+            if (v.isString())
+                parsed.append(v.toString());
+        }
+        *disabledApps = normalizeDisabledApps(parsed);
+    }
     return layout;
 }
 
@@ -87,8 +120,9 @@ LoadResult load(const QString &path)
     QFile file(path);
     if (!file.open(QIODevice::ReadOnly))
         return {};
-    if (auto layout = parse(file.readAll()))
-        return {.layout = *layout};
+    QStringList disabledApps;
+    if (auto layout = parse(file.readAll(), &disabledApps))
+        return {.layout = *layout, .disabledApps = disabledApps};
     file.close();
     // Keep the unreadable file for the user instead of overwriting it on the next save.
     const QString aside = path + QStringLiteral(".corrupt-")
@@ -96,7 +130,7 @@ LoadResult load(const QString &path)
     return {.corrupt = true, .quarantinedTo = QFile::rename(path, aside) ? aside : QString()};
 }
 
-bool save(const QString &path, const Layout &layout, QString *error)
+bool save(const QString &path, const Layout &layout, QString *error, const QStringList &disabledApps)
 {
     if (!QDir().mkpath(QFileInfo(path).absolutePath())) {
         if (error)
@@ -109,7 +143,7 @@ bool save(const QString &path, const Layout &layout, QString *error)
             *error = file.errorString();
         return false;
     }
-    file.write(serialize(layout));
+    file.write(serialize(layout, disabledApps));
     if (!file.commit()) {
         if (error)
             *error = file.errorString();
