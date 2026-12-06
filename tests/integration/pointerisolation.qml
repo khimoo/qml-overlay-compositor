@@ -54,6 +54,13 @@ OverlayShell {
         restartOnCrash: false
     }
 
+    ManagedApp {
+        id: vanishingClient
+        autoStart: false
+        command: ["sh", "-c", "QOC_TEST_TITLE='Vanishing' QOC_TEST_DESTROY_ON_PRESS=1 exec \"$QOC_TEST_CLIENT\""]
+        restartOnCrash: false
+    }
+
     TestCase {
         id: suite
         name: "pointerIsolation"
@@ -73,11 +80,11 @@ OverlayShell {
         }
 
         function cleanupTestCase() {
-            if (finished === 24) {
+            if (finished === 25) {
                 console.log("PASS");
                 Qt.exit(0);
             } else {
-                console.error("FAIL: only " + finished + " of 24 pointer isolation cases passed");
+                console.error("FAIL: only " + finished + " of 25 pointer isolation cases passed");
                 Qt.exit(1);
             }
         }
@@ -451,6 +458,57 @@ OverlayShell {
                 shell.processWaylandEvents();
                 return pressed.title.startsWith("Click ");
             }, 2000, "The pressed client should receive the button release");
+            ++finished;
+        }
+    
+        function test_clickAfterPressedSurfaceVanishesAndCardMoves() {
+            const clicked = shell.embedded;
+            const canvas = front.parent;
+            vanishingClient.start();
+            const findVanishing = () => shell.cards.find(card => card.title === "Vanishing");
+            tryVerify(() => findVanishing());
+            const vanishing = findVanishing();
+            for (const card of [clicked, vanishing]) {
+                card.output = front.output;
+                shell.placeCard(card);
+                card.y = 100;
+                card.width = 200;
+                card.height = 200;
+                card.raise();
+                tryCompare(card.body.children[0], "width", card.body.width);
+            }
+            clicked.x = 80;
+            vanishing.x = 550;
+            front.x = 100;
+            front.y = 350;
+            front.width = 300;
+            front.height = 200;
+            front.raise();
+
+            mouseMove(canvas, 620, 200);
+            tryVerify(() => mouseFocus && mouseFocus.surface === vanishing.xdgSurface.surface);
+            mousePress(canvas, 620, 200);
+            tryVerify(() => {
+                shell.processWaylandEvents();
+                return !findVanishing();
+            });
+            mouseRelease(canvas, 620, 200);
+
+            mousePress(canvas, 150, 362);
+            mouseMove(canvas, 182, 362);
+            mouseMove(canvas, 202, 362);
+            mouseRelease(canvas, 202, 362);
+            verify(front.x > 100);
+
+            clicked.raise();
+            const previousTitle = clicked.title;
+            mouseMove(canvas, 150, 200);
+            tryVerify(() => mouseFocus && mouseFocus.surface === clicked.xdgSurface.surface);
+            mouseClick(canvas, 150, 200);
+            tryVerify(() => {
+                shell.processWaylandEvents();
+                return clicked.title !== previousTitle && clicked.title.startsWith("Click ");
+            }, 2000, "The next client click should complete after a pressed surface vanished");
             ++finished;
         }
     }

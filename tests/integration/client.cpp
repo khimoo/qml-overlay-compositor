@@ -247,6 +247,7 @@ public:
     QWindow *popup = nullptr;
     QString copyText;
     bool reportPointer = false;
+    bool destroyOnPress = false;
 
 protected:
     void exposeEvent(QExposeEvent *event) override
@@ -268,6 +269,8 @@ protected:
             m_pointerPressed = true;
         if (popup)
             popup->show();
+        if (destroyOnPress)
+            QTimer::singleShot(0, this, &QWindow::destroy);
     }
 
     void mouseReleaseEvent(QMouseEvent *event) override
@@ -312,6 +315,7 @@ int main(int argc, char **argv)
     app.setDesktopFileName(QStringLiteral("org.example.QocClient"));
     Window window;
     window.reportPointer = qEnvironmentVariableIsSet("QOC_TEST_REPORT_POINTER");
+    window.destroyOnPress = qEnvironmentVariableIsSet("QOC_TEST_DESTROY_ON_PRESS");
     TextInputProbe textInputProbe(window);
     if (qEnvironmentVariableIsSet("QOC_TEST_IME")
         && !textInputProbe.start(app.nativeInterface<QNativeInterface::QWaylandApplication>()->display())) {
