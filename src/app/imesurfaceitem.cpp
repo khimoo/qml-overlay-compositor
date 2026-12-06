@@ -5,6 +5,7 @@
 
 #include <QGuiApplication>
 #include <QInputMethod>
+#include <QQuickWindow>
 #include <QWaylandXdgShell>
 
 ImeSurfaceItem::ImeSurfaceItem(QQuickItem *parent)
@@ -16,6 +17,14 @@ ImeSurfaceItem::ImeSurfaceItem(QQuickItem *parent)
         applyTextInputState(surface(), true);
     });
     connect(this, &QWaylandQuickShellSurfaceItem::shellSurfaceChanged, this, &ImeSurfaceItem::watchPopups);
+    const auto refreshInput = [this] { applyTextInputState(surface(), true); };
+    connect(this, &QQuickItem::activeFocusChanged, this, refreshInput);
+    connect(this, &QQuickItem::windowChanged, this, [this, refreshInput](QQuickWindow *window) {
+        disconnect(m_windowActiveConnection);
+        if (window)
+            m_windowActiveConnection = connect(window, &QWindow::activeChanged, this, refreshInput);
+        refreshInput();
+    });
 }
 
 void ImeSurfaceItem::setPopupHost(QQuickItem *host)
@@ -51,7 +60,7 @@ void ImeSurfaceItem::applyTextInputState(QWaylandSurface *changed, bool enabledC
     // QWaylandQuickItem resets this flag from Qt's own text-input implementations, which we
     // do not install, so it is set again after every change.
     setFlag(ItemAcceptsInputMethod, enabled);
-    if (!hasActiveFocus())
+    if (!hasActiveFocus() || !window() || !window()->isActive())
         return;
     // QWaylandQuickItem::updateInputMethod would clear the flag again; call the QQuickItem one.
     QQuickItem::updateInputMethod(Qt::ImQueryAll);

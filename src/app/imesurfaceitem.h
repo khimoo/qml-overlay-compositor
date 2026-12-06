@@ -46,5 +46,6 @@ private:
 
     QPointer<QQuickItem> m_popupHost;
     QPointer<TextInputManagerV3> m_textInput;
+    QMetaObject::Connection m_windowActiveConnection;
     QMetaObject::Connection m_popupConnection;
 };

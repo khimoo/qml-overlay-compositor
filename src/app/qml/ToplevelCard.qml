@@ -20,7 +20,10 @@ DesktopCard {
     }
 
     function focusForKeyboard() {
-        surfaceItem.forceActiveFocus(Qt.ShortcutFocusReason);
+        if (Overlay.visible)
+            surfaceItem.takeFocus();
+        else
+            surfaceItem.forceActiveFocus(Qt.ShortcutFocusReason);
     }
 
     function sendSize(size) {

@@ -60,9 +60,7 @@ FocusScope {
         if (!shell)
             return;
         Overlay.useCard(card);
-        shell.focusCursor = card;
-        focusForKeyboard();
-        raise();
+        shell.focusCard(card);
     }
 
     function captureInitial() {
