@@ -36,6 +36,13 @@ OverlayShell {
         restartOnCrash: false
     }
 
+    ManagedApp {
+        id: wheelTargetClient
+        autoStart: false
+        command: ["sh", "-c", "QOC_TEST_TITLE='Wheel target' QOC_TEST_REPORT_POINTER=1 exec \"$QOC_TEST_CLIENT\""]
+        restartOnCrash: false
+    }
+
     TestCase {
         id: suite
         name: "pointerIsolation"
@@ -55,11 +62,11 @@ OverlayShell {
         }
 
         function cleanupTestCase() {
-            if (finished === 18) {
+            if (finished === 21) {
                 console.log("PASS");
                 Qt.exit(0);
             } else {
-                console.error("FAIL: only " + finished + " of 18 pointer isolation cases passed");
+                console.error("FAIL: only " + finished + " of 21 pointer isolation cases passed");
                 Qt.exit(1);
             }
         }
@@ -163,6 +170,28 @@ OverlayShell {
             ++finished;
         }
 
+        function test_innerEdgeOverBodyDragHandler() {
+            const canvas = front.parent;
+            const widget = createTemporaryObject(draggableWidget, front.body);
+            verify(widget);
+            front.x = 100;
+            front.y = 100;
+            front.width = 300;
+            front.height = 200;
+            front.raise();
+
+            mousePress(canvas, 103, 200);
+            mouseMove(canvas, 135, 200);
+            mouseMove(canvas, 155, 200);
+            mouseRelease(canvas, 155, 200);
+
+            if (front.width !== 248 || widget.x !== 0)
+                console.error("FAIL: inner-edge QML drag left card width " + front.width + " and moved the widget to x=" + widget.x);
+            compare(front.width, 248, "The inner-edge drag should resize the QML card");
+            compare(widget.x, 0, "The inner-edge drag should leave the body widget in place");
+            ++finished;
+        }
+
         function test_transientStacking() {
             transientClient.start();
             const findCard = title => shell.cards.find(card => card.title === title);
@@ -260,7 +289,8 @@ OverlayShell {
                 { tag: "right wheel", x: 397, y: 200, wheel: true },
                 { tag: "bottom wheel", x: 250, y: 297, wheel: true },
                 { tag: "right wheel after hover", x: 397, y: 200, wheel: true, fromClient: true },
-                { tag: "right drag", x: 397, y: 200, wheel: false, resize: true },
+                { tag: "right drag", x: 397, y: 200, dx: 32 },
+                { tag: "left inward drag", x: 103, y: 200, dx: 32 },
             ];
         }
 
@@ -288,11 +318,13 @@ OverlayShell {
                 tryCompare(suite, "mouseFocus", null);
             }
             mouseMove(canvas, data.x, data.y);
-            if (data.resize) {
+            const drag = data.dx !== undefined;
+            const widthAfterDrag = data.x < 250 ? 268 : 332;
+            if (drag) {
                 mousePress(canvas, data.x, data.y);
-                mouseMove(canvas, data.x + 32, data.y);
-                const resized = card.resizeActive && card.width === 332;
-                mouseRelease(canvas, data.x + 32, data.y);
+                mouseMove(canvas, data.x + data.dx, data.y);
+                const resized = card.resizeActive && card.width === widthAfterDrag;
+                mouseRelease(canvas, data.x + data.dx, data.y);
                 verify(resized, "The front Wayland card should resize");
                 verify(!card.resizeActive);
             } else if (data.wheel) {
@@ -301,7 +333,7 @@ OverlayShell {
                 mouseClick(canvas, data.x, data.y);
             }
 
-            const prefix = data.wheel ? "Wheel " : "Click ";
+            const prefix = drag ? "Release " : data.wheel ? "Wheel " : "Click ";
             const suffix = data.wheel ? " at " + (data.x - card.x) + "," + (data.y - card.y - card.titleBarHeight) : "";
             const received = () => card.title !== previousTitle && card.title.startsWith(prefix) && card.title.endsWith(suffix);
             try {
@@ -311,15 +343,63 @@ OverlayShell {
                 }, 2000);
             } finally {
                 if (!received()) {
-                    const event = data.resize ? "button release after " : "";
-                    console.error("FAIL: front client received no " + event + data.tag + " at the inner edge");
+                    console.error("FAIL: " + data.tag + " expected " + prefix.trim() + ", got " + card.title);
                 }
             }
-            compare(card.width, data.resize ? 332 : 300);
+            compare(card.width, drag ? widthAfterDrag : 300);
             compare(card.height, 200);
             compare(shell.focusCursor, card);
             compare(front.z, rearZ);
             verify(!front.activeFocus);
+            ++finished;
+        }
+
+        function test_wheelWhileClientButtonHeld() {
+            const pressed = shell.embedded;
+            wheelTargetClient.start();
+            const findTarget = () => shell.cards.find(card => card.title === "Wheel target");
+            tryVerify(() => findTarget());
+            const target = findTarget();
+            const canvas = front.parent;
+            for (const card of [pressed, target]) {
+                card.output = front.output;
+                shell.placeCard(card);
+                card.y = 100;
+                card.width = 200;
+                card.height = 200;
+                card.raise();
+                tryCompare(card.body.children[0], "width", card.body.width);
+            }
+            pressed.x = 80;
+            target.x = 550;
+            mouseMove(canvas, 150, 200);
+            tryVerify(() => mouseFocus && mouseFocus.surface === pressed.xdgSurface.surface);
+            const previousTitle = pressed.title;
+            const entries = focusEntries;
+            mousePress(canvas, 150, 200);
+            let wheelTitle = "";
+            let focusAfterWheel;
+            try {
+                mouseWheel(canvas, 620, 200, 0, 120, Qt.LeftButton);
+                focusAfterWheel = mouseFocus?.surface;
+                tryVerify(() => {
+                    shell.processWaylandEvents();
+                    return pressed.title !== previousTitle || target.title !== "Wheel target";
+                });
+                wheelTitle = pressed.title;
+            } finally {
+                mouseRelease(canvas, 620, 200);
+                if (!wheelTitle.startsWith("Wheel "))
+                    console.error("FAIL: wheel with button held reported " + pressed.title + " on the pressed client and " + target.title + " on the other client");
+            }
+            compare(target.title, "Wheel target", "The other client should receive no axis event");
+            compare(focusAfterWheel, pressed.xdgSurface.surface);
+            compare(focusEntries, entries, "The other client should receive no enter event");
+            verify(wheelTitle.startsWith("Wheel "), "The pressed client should receive the wheel");
+            tryVerify(() => {
+                shell.processWaylandEvents();
+                return pressed.title.startsWith("Click ");
+            }, 2000, "The pressed client should receive the button release");
             ++finished;
         }
     }

@@ -274,7 +274,8 @@ protected:
     {
         if (m_pointerPressed && event->button() == Qt::LeftButton) {
             m_pointerPressed = false;
-            setTitle(QStringLiteral("Click %1").arg(++m_pointerEvents));
+            const bool inside = QRectF(QPointF(), size()).contains(event->position());
+            setTitle(QStringLiteral("%1 %2").arg(inside ? "Click" : "Release").arg(++m_pointerEvents));
         }
     }
 
